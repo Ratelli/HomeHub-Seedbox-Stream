@@ -38,4 +38,12 @@ Referências dos projetos: [Transmission](https://transmissionbt.com/), [ReadyMe
 
 ## Materiais preservados na R7
 
-O recurso `android/app/src/main/assets/homehub-third-party-licenses.zip` contém 119 avisos coletados, manifesto e inventário Android. O pacote externo de avisos é uma cópia desse recurso. Os fontes nativos candidatos, registros complementares, materiais de revinculação e fontes/receitas auxiliares do runtime foram preservados separadamente. A revisão final dos avisos Android e da suficiência dos fontes correspondentes continua necessária. Não distribuir apenas o APK isolado.
+O recurso `android/app/src/main/assets/homehub-third-party-licenses.zip` contém 119 avisos coletados, manifesto e inventário Android. O pacote externo consolidado amplia esse recurso com as atribuições Android e demais avisos complementares. Os fontes nativos candidatos, registros complementares, materiais de revinculação e fontes/receitas auxiliares do runtime foram preservados separadamente. A revisão final dos avisos Android e da suficiência dos fontes correspondentes continua necessária. Não distribuir apenas o APK isolado.
+
+## Atribuicao JPEG
+
+This software is based in part on the work of the Independent JPEG Group.
+
+## Arquivos da distribuicao
+
+Os arquivos de fontes nativos, revinculacao, avisos consolidados e runtime acompanham a versao 0.1.0-beta na pagina Releases. Consulte o manifesto SHA256SUMS.txt. A compilacao limpa do guia nativo nao foi validada; a revinculacao experimental foi concluida.

@@ -89,3 +89,7 @@ Foram recuperados `ffmpeg-config.mak`, `config.status` e Makefile do MiniDLNA, c
 O pacote `HomeHub-MiniDLNA-Relink-0.1.0-beta.tar.gz` contém 31 objetos, 11 bibliotecas estáticas e `revincular.sh`. Em WSL/Linux x86_64, após extrair o pacote, execute `sha256sum -c SHA256-MATERIAIS.txt`, defina `ANDROID_NDK_HOME` apontando para NDK r30 (30.0.16248370) e execute `bash revincular.sh`. O teste produziu um ELF AArch64 PIE com as mesmas dependências dinâmicas e layout das seções executáveis do binário homologado. O SHA256 permaneceu diferente após strip; não se afirma reprodução byte a byte ou equivalência funcional. O binário oficial não foi substituído.
 
 Fontes e receitas do runtime auxiliar também foram preservados. Antes da redistribuição, conferir correspondência com os binários, instruções completas de build/instalação, avisos de alteração nos fontes GPL e licenças restantes. Não publicar os backups privados integrais.
+
+## Receita revisada
+
+Consulte `fontes/compilacao/RECONSTRUIR-ANDROID.md` no pacote nativo da release. A receita FFmpeg inclui `swresample` e `swscale` conforme a configuracao original. As flags de assembly tambem precisam corresponder aos registros preservados. O guia e uma reconstrucao documentada, sem validacao de build limpo.

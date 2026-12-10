@@ -39,3 +39,7 @@ Os canais oficiais de contato e doação estão disponíveis na página de conta
 ## Aviso Beta
 
 Mantenha cópias independentes dos arquivos importantes. A versão Beta pode conter falhas. O HomeHub não substitui um sistema de backup.
+
+## Distribuicao 0.1.0-beta
+
+A [pagina de releases](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases) reunira o APK assinado, fontes nativos, materiais de revinculacao, avisos consolidados, fontes do runtime e SHA256SUMS.txt. A release permanece em preparacao ate a revisao de distribuicao ser encerrada.
