@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}
+Contato e doações | HomeHub
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Contato e doações</h1>
+        <p>Entre em contato e apoie o desenvolvimento do projeto</p>
+    </div>
+
+</header>
+
+<section class="card section-card"
+         id="project-contact">
+
+    <h2>Contato e apoio ao projeto</h2>
+
+    <p class="section-note">
+        HomeHub: Seedbox &amp; Stream
+    </p>
+
+    <div class="project-support-grid">
+
+        <div class="project-support-card">
+
+            <h3>Entre em contato</h3>
+
+            <p>
+                Sugestões, dúvidas, relatos de problemas
+                e ideias para novas versões são bem-vindos.
+            </p>
+
+            <a class="project-contact-email"
+               href="mailto:homeserverandroidedition@gmail.com">
+                homeserverandroidedition@gmail.com
+            </a>
+
+        </div>
+
+        <div class="project-support-card">
+
+            <h3>Apoie o desenvolvimento</h3>
+
+            <p>
+                Se o HomeHub: Seedbox &amp; Stream é útil para você,
+                considere apoiar voluntariamente
+                a evolução do projeto.
+            </p>
+
+            <div class="project-pix-layout">
+
+                <img class="project-pix-qr"
+                     src="{{ url_for('static', filename='img/pix-doacao.svg') }}"
+                     width="180"
+                     height="180"
+                     loading="lazy"
+                     alt="QR Code Pix para apoiar o HomeHub: Seedbox &amp; Stream">
+
+                <div class="project-pix-info">
+
+                    <strong>Doação via Pix</strong>
+
+                    <p>
+                        Contribua com qualquer valor.
+                    </p>
+
+                    <label for="project-pix-code">
+                        Pix copia e cola
+                    </label>
+
+                    <textarea id="project-pix-code"
+                              rows="4"
+                              readonly
+                              spellcheck="false">00020126560014BR.GOV.BCB.PIX0134homeserverandroidedition@gmail.com5204000053039865802BR5923Rafael Teixeira de Lima6009SAO PAULO621405100RCXWO71uA63048B68</textarea>
+
+                    <button type="button"
+                            class="settings-button primary"
+                            id="project-pix-copy">
+                        Copiar Pix
+                    </button>
+
+                    <p class="section-note"
+                       id="project-pix-feedback"
+                       role="status"
+                       aria-live="polite"></p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+    <p class="section-note">
+        As doações são totalmente opcionais.
+        Nenhuma funcionalidade depende de contribuição.
+    </p>
+
+</section>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script src="{{ url_for('static', filename='js/contact.js') }}?v=1800">
+</script>
+
+{% endblock %}

@@ -1,0 +1,125 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Histórico | HomeHub
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Histórico</h1>
+        <p>Monitoramento de hardware e Transmission</p>
+    </div>
+
+    <span class="status-badge" id="history-status">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<div class="metrics-grid hh201-history-summary">
+
+    <div class="card">
+        <span class="metric-label">Registros armazenados</span>
+        <div class="metric-value" id="history-total">--</div>
+    </div>
+
+    <div class="card">
+        <span class="metric-label">Intervalo de coleta</span>
+        <div class="metric-value" id="history-interval">--</div>
+    </div>
+
+    <div class="card">
+        <span class="metric-label">Retenção</span>
+        <div class="metric-value" id="history-retention">--</div>
+    </div>
+
+    <div class="card">
+        <span class="metric-label">Última coleta</span>
+        <div class="metric-value" id="history-last-record">--</div>
+    </div>
+
+</div>
+
+<section class="card section-card">
+
+    <h2>Histórico de métricas</h2>
+
+    <div class="torrent-toolbar">
+
+        <select id="history-period"
+                    aria-label="Período do histórico"
+                    disabled>
+
+                <option value="1h" selected>Última hora</option>
+
+            </select>
+
+    </div>
+
+    <p class="section-note" id="history-summary">
+        Carregando histórico...
+    </p>
+
+    <div class="charts-grid history-charts-grid">
+
+        {% set charts = [
+            ("memory", "Memória RAM"),
+            ("temperature", "Temperatura da bateria"),
+            ("battery", "Nível da bateria"),
+            ("storage", "Armazenamento utilizado")
+        ] %}
+
+        {% for chart_id, chart_name in charts %}
+
+        <article class="chart-card hh201-history-chart">
+
+            <h3>{{ chart_name }}</h3>
+
+            <div class="history-statistics">
+
+                <div>
+                    <span>Mínimo</span>
+                    <strong id="history-{{ chart_id }}-min">--</strong>
+                </div>
+
+                <div>
+                    <span>Máximo</span>
+                    <strong id="history-{{ chart_id }}-max">--</strong>
+                </div>
+
+            </div>
+
+            <div class="chart-container">
+
+                <canvas id="history-chart-{{ chart_id }}"></canvas>
+
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+        <article class="chart-card hh201-history-chart"><h3>Upload — Transmission</h3><div class="history-statistics"><div><span>Mínimo</span><strong id="history-upload-min">--</strong></div><div><span>Máximo</span><strong id="history-upload-max">--</strong></div></div><div class="chart-container"><canvas id="history-chart-upload"></canvas></div></article>
+        <article class="chart-card hh201-history-chart"><h3>Download — Transmission</h3><div class="history-statistics"><div><span>Mínimo</span><strong id="history-download-min">--</strong></div><div><span>Máximo</span><strong id="history-download-max">--</strong></div></div><div class="chart-container"><canvas id="history-chart-download"></canvas></div></article>
+    </div>
+
+</section>
+
+<p class="section-note" id="history-last-update">
+    Última atualização: --
+</p>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
+
+<script src="{{ url_for('static', filename='js/history.js') }}?v=2000"></script>
+
+{% endblock %}
+

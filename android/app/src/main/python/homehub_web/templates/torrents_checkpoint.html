@@ -1,0 +1,782 @@
+{% extends "base.html" %}
+
+{% block title %}
+Torrents - HomeHub: Seedbox &amp; Stream
+{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/torrents-beta.css') }}?v=1600">
+
+<header class="page-header">
+
+    <div>
+        <h1>Torrents</h1>
+        <p>Monitoramento e gerenciamento do seedbox Transmission</p>
+    </div>
+
+    <span class="status-badge" id="torrent-server-status" data-state="unavailable">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<div class="hh20-three hh20-torrent-top"><section class="card section-card hh20-transfers"><h2>Transferências</h2><section class="metrics-grid">
+
+    <article class="card">
+        <h3>↑ Upload</h3>
+        <div class="metric-value text-green"
+             id="tr-upload-speed">--</div>
+    </article>
+
+    <article class="card">
+        <h3>↓ Download</h3>
+        <div class="metric-value text-blue"
+             id="tr-download-speed">--</div>
+    </article>
+
+    <article class="card">
+        <h3>Total enviado</h3>
+        <div class="metric-value"
+             id="tr-uploaded">--</div>
+    </article>
+
+    <article class="card">
+        <h3>Total recebido</h3>
+        <div class="metric-value"
+             id="tr-downloaded">--</div>
+    </article>
+
+    
+
+</section>
+
+<div class="torrent-statistics-toolbar"><div class="hh20-ratio-inline">Ratio global: <strong id="tr-ratio">--</strong></div>
+
+    <p id="tr-statistics-reference">
+        Contagem acumulada desde o início
+    </p>
+
+    <button
+        type="button"
+        id="tr-statistics-reset"
+        class="torrent-statistics-reset"
+        disabled
+    >
+        <svg
+            width="17"
+            height="17"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+        >
+            <path d="M3 12a9 9 0 1 1 9 9"/>
+            <path d="M3 5v7h7"/>
+        </svg>
+
+        Zerar estatísticas acumuladas
+
+    </button>
+
+    <p
+        id="tr-statistics-message"
+        role="status"
+        aria-live="polite"
+    ></p>
+
+</div>
+
+</section><section class="card section-card">
+
+    <h2>Estatísticas dos torrents</h2>
+
+    <div class="metrics-grid">
+
+        <div class="inner-card">
+            <h3>Total de torrents</h3>
+            <div class="metric-value"
+                 id="tr-total">--</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Torrents ativos</h3>
+            <div class="metric-value text-green"
+                 id="tr-active">--</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Torrents pausados</h3>
+            <div class="metric-value"
+                 id="tr-paused">--</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Tempo da sessão atual</h3>
+            <div class="metric-value"
+                 id="tr-uptime">--</div>
+        </div>
+
+    </div>
+
+</section><section class="card section-card "><h2>Gerenciamento</h2><div class="torrent-action-toolbar">
+
+        <button type="button"
+                id="torrent-add-open"
+                class="settings-button torrent-add-primary"
+                disabled>
+            + Adicionar torrent
+        </button>
+
+        <button type="button"
+                id="torrent-settings-open" title="Configurações globais do Transmission"
+                class="settings-button">
+
+            <svg width="18" height="18"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 stroke-linecap="round"
+                 aria-hidden="true">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M5 19l3-3m8-8 3-3"/>
+                <circle cx="12" cy="12" r="8"/>
+            </svg>
+
+            Configurações
+        </button>
+
+
+        <button type="button"
+                id="torrent-pause"
+                class="settings-button"
+                disabled>
+            Pausar
+        </button>
+
+        <button type="button"
+                id="torrent-resume"
+                class="settings-button"
+                disabled>
+            Retomar
+        </button>
+
+        <button type="button"
+                id="torrent-verify"
+                class="settings-button"
+                disabled>
+            Verificar integridade
+        </button>
+
+        <button type="button"
+                id="torrent-remove-open"
+                class="settings-button"
+                disabled>
+
+            <svg width="18" height="18"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <path d="M3 6h18"/>
+                <path d="M8 6V4h8v2"/>
+                <path d="M5 6l1 14h12l1-14"/>
+                <path d="M10 10v6m4-6v6"/>
+
+            </svg>
+
+            Remover
+        </button>
+
+        <button type="button"
+                id="torrent-details-open" hidden
+                class="settings-button"
+                disabled>
+
+            <svg width="18" height="18"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 stroke-linecap="round"
+                 aria-hidden="true">
+
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 11v6"/>
+                <path d="M12 7h.01"/>
+
+            </svg>
+
+            Detalhes
+        </button>
+
+
+
+    </div><p class="section-note">Selecione os torrents na lista.</p></section></div><section class="card section-card">
+
+    <h2>Lista de torrents</h2>
+<p id="torrent-service-version">Versão {{ transmission.version or '—' }} | Porta {{ transmission.peer_port or '—' }}</p>
+
+    <div class="torrent-toolbar">
+
+	<select id="torrent-sort"
+        aria-label="Ordenar torrents">
+
+    	    <option value="id-asc">ID crescente ↑</option>
+    	    <option value="id-desc">ID decrescente ↓</option>
+    	    <option value="name-asc">Nome (A-Z)</option>
+    	    <option value="name-desc">Nome (Z-A)</option>
+            <option value="download-desc">Maior download</option>
+            <option value="download-asc">Menor download</option>
+            <option value="upload-desc">Maior upload</option>
+            <option value="upload-asc">Menor upload</option>
+            <option value="uploaded-desc">Maior total enviado</option>
+            <option value="uploaded-asc">Menor total enviado</option>
+            <option value="progress-desc">Maior progresso</option>
+            <option value="progress-asc">Menor progresso</option>
+            <option value="seeds-desc">Maior quantidade de seeds</option>
+            <option value="seeds-asc">Menor quantidade de seeds</option>
+
+	</select>
+
+	<select id="torrent-search-type"
+        aria-label="Tipo de pesquisa">
+
+    	<option value="name">Por nome</option>
+    	<option value="id">Por ID</option>
+
+	</select>
+
+        <input
+            type="search"
+            id="torrent-search"
+            placeholder="Pesquisar pelo nome..."
+            aria-label="Pesquisar torrents"
+        >
+
+        <select id="torrent-filter"
+                aria-label="Filtrar por status">
+
+            <option value="all">Todos os torrents</option>
+            <option value="seeding">Enviando</option>
+            <option value="downloading">Baixando</option>
+            <option value="stopped">Parados</option>
+            <option value="verifying">Verificando</option>
+            <option value="preparing">Preparando armazenamento</option>
+            <option value="queued">Na fila</option>
+            <option value="completed">Concluídos</option>
+            <option value="active">Ativos</option>
+            <option value="error">Com erro</option>
+
+        </select>
+
+    </div>
+
+    <div class="torrent-selection-toolbar">
+
+        <label class="torrent-select-label">
+
+            <input type="checkbox"
+                   id="torrent-select-all"
+                   disabled>
+
+            Selecionar todos os exibidos
+
+        </label>
+
+        <span id="torrent-selected-count">
+            0 selecionados
+        </span>
+
+        <button type="button"
+                id="torrent-clear-selection"
+                class="settings-button"
+                disabled>
+            Limpar seleção
+        </button>
+
+    </div>
+
+    
+
+    <p id="torrent-action-message"
+       role="status"
+       aria-live="polite"></p>
+
+    <p id="torrent-list-count">
+        Carregando torrents...
+    </p>
+
+    <div id="torrent-list" class="torrent-list"></div>
+    <p class="hh-torrent-hint" id="torrent-global-hint">Pause antes de verificar ou remover. Consultando limites globais...</p>
+
+</section>
+
+
+
+<style>
+#torrent-global-form { display:flex; flex-direction:column; gap:14px; }
+#torrent-global-form input[type="number"] { box-sizing:border-box; width:100%; padding:10px; background:#0b1120; color:inherit; border:1px solid #475569; border-radius:8px; font:inherit; }
+#torrent-global-form h3 { margin:0 0 4px; font-size:15px; }
+#torrent-global-form > p { margin:0; color:var(--muted,#94a3b8); font-size:13px; }
+#torrent-global-form .torrent-add-footer { flex-wrap:wrap; }
+</style>
+<dialog id="torrent-global-dialog" class="torrent-add-dialog" aria-labelledby="torrent-global-title">
+    <form id="torrent-global-form">
+        <div class="torrent-add-header"><h2 id="torrent-global-title">Configurações do Transmission</h2><button type="button" id="torrent-global-close" class="torrent-add-close" aria-label="Fechar">&times;</button></div>
+        <p id="torrent-global-state" role="status" aria-live="polite">Consultando configurações...</p>
+        <div class="torrent-add-panel">
+            <h3>Velocidade e conexões</h3>
+            <label class="torrent-add-option"><input id="hh-speed_limit_down_enabled" type="checkbox"><span>Limitar download</span></label>
+            <label for="hh-speed_limit_down">Download (kB/s)</label><input id="hh-speed_limit_down" type="number" min="1" max="1000000" step="1" required>
+            <label class="torrent-add-option"><input id="hh-speed_limit_up_enabled" type="checkbox"><span>Limitar upload</span></label>
+            <label for="hh-speed_limit_up">Upload (kB/s)</label><input id="hh-speed_limit_up" type="number" min="1" max="1000000" step="1" required>
+            <label for="hh-peer_limit_global">Peers globais (1–200)</label><input id="hh-peer_limit_global" type="number" min="1" max="200" step="1" required>
+            <label for="hh-peer_limit_per_torrent">Peers por torrent (1–50)</label><input id="hh-peer_limit_per_torrent" type="number" min="1" max="50" step="1" required>
+            <p>Recomendados para o Redmi: 4000 kB/s, 30 peers globais e 10 por torrent.</p>
+        </div>
+        <div class="torrent-add-panel">
+            <h3>Rede BitTorrent</h3>
+            <label for="hh-peer_port">Porta BitTorrent (1024–65535)</label><input id="hh-peer_port" type="number" min="1024" max="65535" step="1" required>
+            <button type="button" id="torrent-global-random" class="settings-button">Gerar porta aleatória</button>
+            <p>A porta escolhida é mantida após reiniciar. Portas internas do HomeHub são reservadas.</p>
+            <label class="torrent-add-option"><input id="hh-port_forwarding_enabled" type="checkbox"><span>UPnP / NAT-PMP<small>Solicita ao roteador encaminhar somente a porta BitTorrent. Pode permitir conexões externas.</small></span></label>
+            <label class="torrent-add-option"><input id="hh-dht_enabled" type="checkbox"><span>DHT</span></label>
+            <label class="torrent-add-option"><input id="hh-pex_enabled" type="checkbox"><span>PEX</span></label>
+            <label class="torrent-add-option"><input id="hh-utp_enabled" type="checkbox"><span>µTP<small>Desativado no perfil aprovado; TCP permanece habilitado.</small></span></label>
+        </div>
+        <p>As configurações são aplicadas imediatamente e salvas após confirmação. Alterar porta ou protocolo pode reconectar peers.</p>
+        <p id="torrent-global-message" role="status" aria-live="polite"></p>
+        <div class="torrent-add-footer"><button type="button" id="torrent-global-defaults" class="settings-button">Restaurar padrões</button><button type="submit" id="torrent-global-save" class="settings-button torrent-add-primary" disabled>Salvar e aplicar</button></div>
+    </form>
+</dialog>
+
+<style>
+.hh-add-file-list {max-height: 230px; overflow:auto; margin-top:8px;}
+.hh-add-file-choice {display:flex; align-items:center; gap:10px; cursor:pointer;}
+.hh-add-file-choice input, .hh-detail-file-checkbox {accent-color:#60a5fa; width:17px; height:17px; flex-shrink:0; cursor:pointer;}
+.hh-add-file-list .hh-add-file-choice {padding:8px 0; border-bottom:1px solid #334155;}
+.hh-add-file-name {flex:1; min-width:0; overflow-wrap:anywhere;}
+.hh-add-file-size {white-space:nowrap; font-size:.85rem; color:#94a3b8;}
+#torrent-add-selection[hidden] {display:none!important;}
+#torrent-details-dialog .hh-detail-file-checkbox {margin:0 8px 0 0;}
+</style>
+<dialog id="torrent-add-dialog"
+        class="torrent-add-dialog"
+        aria-labelledby="torrent-add-title">
+
+    <form id="torrent-add-form" novalidate>
+
+        <div class="torrent-add-header">
+
+            <h2 id="torrent-add-title">
+                Adicionar torrent
+            </h2>
+
+            <button type="button"
+                    id="torrent-add-close"
+                    class="torrent-add-close"
+                    aria-label="Fechar">
+                &times;
+            </button>
+
+        </div>
+
+        <div class="torrent-add-tabs">
+
+            <button type="button"
+                    id="torrent-add-tab-file"
+                    aria-pressed="true"
+                    class="active">
+                Arquivo .torrent
+            </button>
+
+            <button type="button"
+                    id="torrent-add-tab-magnet"
+                    aria-pressed="false">
+                Magnet link
+            </button>
+
+        </div>
+
+        <div id="torrent-add-file-panel"
+             class="torrent-add-panel">
+
+            <label for="torrent-add-file">
+                Selecionar arquivo .torrent
+            </label>
+
+            <input type="file"
+                   id="torrent-add-file"
+                   accept=".torrent,application/x-bittorrent">
+
+            <p id="torrent-add-file-info">
+                Tamanho máximo: 2 MiB
+            </p>
+
+        </div>
+
+        <div id="torrent-add-magnet-panel"
+             class="torrent-add-panel"
+             hidden>
+
+            <label for="torrent-add-magnet">
+                Magnet link
+            </label>
+
+            <textarea
+                id="torrent-add-magnet"
+                rows="5"
+                maxlength="16384"
+                placeholder="magnet:?xt=urn:btih:..."
+                spellcheck="false"></textarea>
+
+            <p>Os metadados serão buscados em uma área privada. O torrent será cadastrado pausado após a validação.</p>
+
+        </div>
+
+        <div class="torrent-add-destination">
+
+            <label for="torrent-add-root">
+                Destino dos downloads
+            </label>
+
+            <select id="torrent-add-root"
+                    aria-describedby="torrent-add-root-info"
+                    disabled>
+                <option value="torrents">
+                    Armazenamento interno
+                </option>
+            </select>
+
+            <small id="torrent-add-root-info"
+                   aria-live="polite">
+                Consultando armazenamentos...
+            </small>
+
+        </div>
+
+        <div id="torrent-add-selection" class="torrent-add-panel" hidden>
+            <label class="hh-add-file-choice"><input type="checkbox" id="torrent-add-select-all"> Selecionar todos os arquivos</label>
+            <div id="torrent-add-files" class="hh-add-file-list"></div>
+            <p id="torrent-add-selected-summary" aria-live="polite"></p>
+            <p>No microSD, arquivos que compartilham peças podem também precisar de preparação. A reserva de capacidade considera o torrent inteiro.</p>
+        </div>
+        <label class="torrent-add-option">
+
+            <input type="checkbox"
+                   id="torrent-add-paused" disabled
+                   checked>
+
+            <span>
+
+                <strong>Adicionar pausado</strong>
+
+                <small>
+                    Iniciar o download manualmente depois. Obrigatório nesta versão Beta.
+                </small>
+
+            </span>
+
+        </label>
+
+        <p id="torrent-add-message"
+           role="status"
+           aria-live="polite"></p>
+
+        <div class="torrent-add-footer">
+
+            <button type="button"
+                    id="torrent-add-cancel"
+                    class="settings-button">
+                Cancelar
+            </button>
+
+            <button type="submit"
+                    id="torrent-add-submit"
+                    class="settings-button torrent-add-primary"
+                    disabled>
+                Adicionar torrent
+            </button>
+
+        </div>
+
+    </form>
+
+</dialog>
+<dialog id="torrent-remove-dialog"
+        aria-labelledby="torrent-remove-title">
+
+    <form id="torrent-remove-form" novalidate>
+
+        <div class="torrent-remove-header">
+
+            <h2 id="torrent-remove-title">
+                Remover torrent
+            </h2>
+
+            <button type="button"
+                    id="torrent-remove-close"
+                    class="settings-button"
+                    aria-label="Fechar">
+                &times;
+            </button>
+
+        </div>
+
+        <div class="torrent-remove-target">
+
+            <strong id="torrent-remove-name"></strong>
+
+            <small id="torrent-remove-info"></small>
+
+        </div>
+
+        <fieldset class="torrent-remove-options">
+
+            <legend>Modalidade de remoção</legend>
+
+            <label class="torrent-remove-option">
+
+                <input type="radio"
+                       id="torrent-remove-keep"
+                       name="torrent-remove-mode"
+                       value="keep"
+                       checked>
+
+                <span>
+                    <strong>
+                        Remover torrent e manter arquivos
+                    </strong>
+
+                    <small>
+                        Os arquivos permanecerão no armazenamento.
+                    </small>
+                </span>
+
+            </label>
+
+            <label class="torrent-remove-option">
+
+                <input type="radio"
+                       id="torrent-remove-delete"
+                       name="torrent-remove-mode"
+                       value="delete">
+
+                <span>
+                    <strong>
+                        Remover torrent e excluir arquivos
+                    </strong>
+
+                    <small>
+                        Os dados locais serão excluídos permanentemente.
+                    </small>
+                </span>
+
+            </label>
+
+        </fieldset>
+
+        <section id="torrent-remove-details"
+                 class="torrent-remove-details"
+                 hidden>
+
+            <p class="torrent-remove-warning">
+                Esta operação não poderá ser desfeita.
+                A exclusão não passa pela quarentena.
+            </p>
+
+            <p id="torrent-remove-state"></p>
+
+            <button type="button"
+                    id="torrent-remove-prepare"
+                    class="settings-button">
+                Verificar arquivos
+            </button>
+
+            <div id="torrent-remove-summary" hidden>
+
+                <p class="text-green">
+                    Nenhum conflito identificado na verificação.
+                </p>
+
+                <div class="torrent-remove-metric">
+                    <span>Arquivos identificados</span>
+                    <strong id="torrent-remove-count">0</strong>
+                </div>
+
+                <div class="torrent-remove-metric">
+                    <span>Tamanho lógico</span>
+                    <strong id="torrent-remove-size">0 B</strong>
+                </div>
+
+                <ul id="torrent-remove-files"></ul>
+
+                <small id="torrent-remove-truncated"
+                       hidden>
+                    A lista pode estar truncada; a confirmação abrange os arquivos identificados.
+                </small>
+
+                <small>
+                    O espaço efetivamente liberado pode ser diferente.
+                </small>
+
+            </div>
+
+        </section>
+
+        <label class="torrent-remove-confirm-label">
+
+            <input type="checkbox"
+                   id="torrent-remove-confirm"
+                   class="torrent-remove-check">
+
+            Confirmo a operação selecionada
+
+        </label>
+
+        <p id="torrent-remove-message"
+           role="status"
+           aria-live="polite"></p>
+
+        <div class="torrent-remove-footer">
+
+            <button type="button"
+                    id="torrent-remove-cancel"
+                    class="settings-button">
+                Cancelar
+            </button>
+
+            <button type="submit"
+                    id="torrent-remove-submit"
+                    class="settings-button"
+                    disabled>
+                Remover torrent
+            </button>
+
+        </div>
+
+    </form>
+
+</dialog>
+<dialog id="torrent-details-dialog"
+        aria-labelledby="torrent-details-title">
+
+    <div class="torrent-details-header">
+
+        <h2 id="torrent-details-title">
+            Detalhes do torrent
+        </h2>
+
+        <button type="button"
+                id="torrent-details-close"
+                class="settings-button"
+                aria-label="Fechar">
+            &times;
+        </button>
+
+    </div>
+
+    <div class="torrent-details-identity">
+
+        <strong id="torrent-details-name"></strong>
+
+        <small id="torrent-details-identity"></small>
+
+    </div>
+
+    <nav id="hh-tabs" class="torrent-details-tabs"
+         aria-label="Informações do torrent">
+
+        <button type="button"
+                data-details-tab="general"
+                aria-pressed="true">
+            Geral
+        </button>
+
+        <button type="button"
+                data-details-tab="files"
+                aria-pressed="false">
+            Arquivos
+        </button>
+
+        <button type="button"
+                data-details-tab="peers"
+                aria-pressed="false">
+            Peers
+        </button>
+
+        <button type="button"
+                data-details-tab="trackers"
+                aria-pressed="false">
+            Trackers
+        </button>
+
+        <button type="button"
+                data-details-tab="limits"
+                aria-pressed="false">
+            Limites
+        </button>
+
+    </nav>
+
+    <p id="torrent-details-message"
+       role="status"
+       aria-live="polite"></p>
+
+    <div id="torrent-details-content"
+         aria-label="Dados do torrent"></div>
+
+    <div id="torrent-details-pagination"
+         class="torrent-details-pagination"
+         hidden>
+
+        <button type="button"
+                id="torrent-details-previous"
+                class="settings-button">
+            Anterior
+        </button>
+
+        <small id="torrent-details-page"></small>
+
+        <button type="button"
+                id="torrent-details-next"
+                class="settings-button">
+            Próxima
+        </button>
+
+    </div>
+
+    <div class="torrent-details-footer">
+
+        <small id="torrent-details-updated">
+            Aguardando consulta...
+        </small>
+
+        <button type="button"
+                id="torrent-details-refresh"
+                class="settings-button">
+            Atualizar
+        </button>
+
+    </div>
+
+</dialog>
+<section class="card section-card" id="hh20-retained-card" hidden><details id="hh-retained-panel" open><summary>Dados preservados de cadastros anteriores</summary><div id="torrent-retained"></div></details><details id="hh-service-panel" hidden><summary>Ferramentas de diagnóstico</summary><div class="torrent-action-toolbar"><button type="button" class="settings-button" id="torrent-refresh">Atualizar</button><button type="button" class="settings-button" id="torrent-runtime">Diagnóstico do serviço</button></div><details id="hh-diagnostic-panel"><summary>Diagnóstico de conexão</summary><pre id="torrent-diagnostics" aria-live="polite">Selecione Diagnóstico em um torrent.</pre></details></details></section>
+<footer class="page-footer">
+
+    Última atualização:
+    <span id="tr-last-update">--</span>
+
+</footer>
+
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/torrents-beta.js') }}?v=2010r4"></script>{% endblock %}

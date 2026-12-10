@@ -1,0 +1,429 @@
+{% extends "base.html" %}
+
+{% block title %}
+Configurações | HomeHub
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <h1>Configurações</h1>
+
+    <p>Gerencie e personalize seu servidor doméstico</p>
+
+</header>
+
+
+<div class="hh20-three hh20-settings-top"><section class="card section-card">
+
+    <h2>Rede e acesso</h2>
+
+    <div class="details-grid">
+
+        <div class="detail-item">
+            <span>Status da rede</span>
+            <strong>
+                {{ "Conectado" if network.available else "Indisponível" }}
+            </strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Endereço IP</span>
+            <strong>{{ network.ip or "--" }}</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Máscara de rede</span>
+            <strong>{{ network.netmask or "--" }}</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Rede local</span>
+            <strong>{{ network.network or "--" }}</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Interface</span>
+            <strong>{{ network.interface }}</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Porta</span>
+            <strong>{{ network.dashboard_port }}</strong>
+        </div>
+
+    </div>
+
+    <div class="settings-access">
+
+        <label for="dashboard-url">
+            Endereço de acesso ao Dashboard
+        </label>
+
+        <input
+            type="text"
+            id="dashboard-url"
+            value="{{ network.dashboard_url or 'Indisponível' }}"
+            readonly
+        >
+        <button type="button" id="hh20-copy-url" class="settings-button">Copiar endereço</button>
+
+        <p class="section-note">
+            Utilize este endereço em outro dispositivo
+            conectado à mesma rede local.
+        </p>
+
+        {% if dashboard_qrcode %}
+
+        <div class="settings-qrcode">
+
+            <img
+                src="{{ dashboard_qrcode }}"
+                alt="QR Code de acesso ao Dashboard"
+                width="200"
+                height="200"
+            >
+
+            <strong>Acesso rápido</strong>
+
+            <p>
+                Escaneie o QR Code com a câmera
+                de outro dispositivo.
+            </p>
+
+            <small>
+                A autenticação continua obrigatória.
+            </small>
+
+        </div>
+
+        {% endif %}
+
+    </div>
+
+    <p class="section-note">
+        O endereço IP é identificado automaticamente.
+        Atualize a página para consultar a rede atual.
+    </p>
+
+</section><section class="card section-card">
+
+    <h2>Monitoramento e histórico</h2>
+<div class="hh20-history-fields settings-form-grid">
+ <label>Intervalo de coleta<select id="history20-interval"><option value="5">5 segundos (padrão)</option><option value="10">10 segundos</option><option value="15">15 segundos</option><option value="30">30 segundos</option><option value="60">1 minuto</option></select></label>
+ <label>Retenção do histórico<select id="history20-retention"><option value="24">24 horas</option><option value="48" selected>48 horas (padrão)</option><option value="168">7 dias</option><option value="360">15 dias</option><option value="720">30 dias</option></select></label>
+ </div><div class="details-grid hh20-three-metrics"><div class="detail-item"><span>Registros por dia</span><strong id="history19-daily">--</strong></div><div class="detail-item"><span>Capacidade prevista</span><strong id="history19-total">--</strong></div><div class="detail-item"><span>Espaço estimado</span><strong id="history19-size">--</strong></div></div><p><span id="history18-records">--</span> registros atuais</p><p class="settings-warning" id="history20-warning" hidden>Reduzir a retenção pode excluir registros antigos.</p><div class="settings-actions"><button type="button" class="settings-button primary" id="history20-save" disabled>Salvar</button><button type="button" class="settings-button" id="history20-default">Restaurar padrões</button><button type="button" class="settings-button" id="history20-reload">Recarregar</button></div><p id="history20-feedback" role="status"></p>
+<p class="section-note">A coleta funciona sem o navegador aberto. O espaço estimado considera 850 bytes por registro; o tamanho real do banco pode variar.</p>
+<div class="settings-actions"><a class="poc017-link" href="{{ url_for('web.history') }}">Abrir histórico</a></div>
+</section><section class="card section-card">
+
+    <h2>Política de quarentena</h2>
+
+    <form id="settings-retention-form">
+
+        <div class="settings-form-grid">
+
+            <div class="settings-field">
+
+                <label for="settings-retention">
+                    Período de retenção
+                </label>
+
+                <select id="settings-retention"
+                        disabled></select>
+
+                <small>
+                    Prazo de preservação dos conteúdos
+                    encaminhados para a quarentena.
+                </small>
+
+            </div>
+
+        </div>
+
+        <div class="details-grid">
+
+            <div class="detail-item">
+
+                <span>Limpeza automática</span>
+
+                <strong>Habilitada na política</strong>
+
+            </div>
+
+            <div class="detail-item">
+
+                <span>Intervalo de manutenção</span>
+
+                <strong id="settings-retention-info">
+                    --
+                </strong>
+
+            </div>
+
+            <div class="detail-item">
+
+                <span>Candidatos por ciclo</span>
+
+                <strong>Até 10</strong>
+
+            </div>
+
+        </div>
+
+        <p class="settings-warning"
+           id="quarantine-policy-warning"
+           hidden>
+
+            Atenção: reduzir a retenção poderá tornar
+            arquivos imediatamente elegíveis para
+            exclusão no próximo ciclo automático.
+
+        </p>
+
+        <div class="settings-actions">
+
+            <button type="submit"
+                    class="settings-button primary"
+                    id="settings-retention-save"
+                    disabled>
+
+                Salvar configurações
+
+            </button>
+
+            <button type="button"
+                    class="settings-button"
+                    id="quarantine-policy-default"
+                    disabled>
+
+                Restaurar padrão
+
+            </button>
+
+            <button type="button"
+                    class="settings-button"
+                    id="settings-retention-reload">
+
+                Recarregar
+
+            </button>
+
+        </div>
+
+        <p class="section-note"
+           id="settings-retention-feedback"
+           role="status"
+           aria-live="polite">
+
+            Consultando política...
+
+        </p>
+
+        <p class="section-note">
+
+            A manutenção depende do coletor de histórico
+            em execução. Itens com conflitos de segurança
+            permanecem preservados para revisão.
+
+        </p>
+
+    </form>
+
+</section></div><div class="hh20-three hh20-settings-bottom"><section class="card section-card">
+
+    <h2>Segurança</h2>
+
+    <div class="details-grid">
+
+        <div class="detail-item">
+            <span>Administrador</span>
+            <strong>{{ session.get("username") }}</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Autenticação</span>
+            <strong class="text-green">Ativa</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Duração da sessão</span>
+            <strong>{{ session_hours }} horas</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Horário de expiração</span>
+            <strong id="session-expiration">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Proteção CSRF</span>
+            <strong>Ativa</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Restrição de acesso</span>
+            <strong>Rede local</strong>
+        </div>
+
+    </div>
+
+    <div class="session-panel">
+
+        <span>Tempo restante da sessão</span>
+
+        <strong id="session-countdown">
+            --h --m --s
+        </strong>
+
+        <div class="session-progress">
+
+            <div id="session-progress-fill"></div>
+
+        </div>
+
+        <small id="session-percentage">--</small>
+
+        <p id="session-warning"></p>
+
+    </div>
+
+
+    <p class="section-note">
+        Protocolo atual: HTTP. A comunicação ainda
+        não utiliza HTTPS. Utilize apenas uma rede
+        local confiável.
+    </p>
+
+</section><div class="hh20-stack"><section class="card section-card">
+
+    <h2>Inicialização automática dos serviços</h2>
+<div class="android-boot-card"><div class="android-boot-row"><div class="android-boot-description"><h3>Iniciar servidor ao ligar o dispositivo</h3><p class="section-note">Iniciar o HomeHub automaticamente com o Android.</p></div><label class="android-boot-switch"><input type="checkbox" role="switch" id="boot18-indicator" aria-label="Inicialização automática" disabled><span class="android-boot-slider" aria-hidden="true"></span></label></div>
+<p id="settings-boot" class="section-note" role="status">Consultando configuração...</p>
+<div class="settings-actions"><button type="button" class="settings-button" id="settings-boot-refresh">Atualizar</button></div><p class="section-note">Altere esta preferência no aplicativo Android. Os torrents elegíveis serão retomados após validar o armazenamento.</p></div></section><section class="card section-card "><h2>Alterar senha administrativa</h2>    <div class="password-section">
+
+        
+
+        <form id="settings-password-form"
+              method="POST"
+              action="/api/auth/password">
+
+            <div class="password-form-grid">
+
+                <div class="settings-field">
+
+                    <label for="settings-current-password">
+                        Senha atual
+                    </label>
+
+                    <input type="password"
+                           id="settings-current-password"
+                           name="current_password"
+                           autocomplete="current-password"
+                           maxlength="128"
+                           required>
+
+                </div>
+
+                <div class="settings-field">
+
+                    <label for="settings-new-password">
+                        Nova senha
+                    </label>
+
+                    <input type="password"
+                           id="settings-new-password"
+                           name="new_password"
+                           autocomplete="new-password"
+                           minlength="6"
+                           maxlength="128"
+                           required>
+
+                    <small>Mínimo de 6 caracteres.</small>
+
+                </div>
+
+                <div class="settings-field">
+
+                    <label for="settings-confirm-password">
+                        Confirmar nova senha
+                    </label>
+
+                    <input type="password"
+                           id="settings-confirm-password"
+                           name="confirmation"
+                           autocomplete="new-password"
+                           minlength="6"
+                           maxlength="128"
+                           required>
+
+                </div>
+
+            </div>
+
+            <p class="settings-warning">
+                Ao alterar a senha, todas as sessões
+                serão encerradas, inclusive a atual.
+            </p>
+
+            <div class="settings-actions">
+
+                <button type="submit"
+                        id="settings-password-save"
+                        class="settings-button primary">
+
+                    Alterar senha
+
+                </button>
+
+            </div>
+
+            <p id="settings-password-feedback"
+               class="section-note"
+               role="status"
+               aria-live="polite">
+            </p>
+
+        </form>
+
+    </div>
+</section></div><div class="hh20-stack"><section class="card section-card"><h2>Transmission</h2><p class="section-note">Preferências de rede e limites do cliente de torrents.</p><a class="poc017-link" href="{{ url_for('web.torrents') }}">Abrir configurações de torrents</a></section><section class="card section-card">
+<h2>Sobre a aplicação</h2>
+
+    <div class="details-grid">
+
+        <div class="detail-item">
+            <span>Aplicação</span>
+            <strong>HomeHub: Seedbox &amp; Stream</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Versão</span>
+            <strong>{{ config["APP_VERSION"] }}</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Framework</span>
+            <strong>Flask</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Plataforma</span>
+            <strong>Android</strong>
+        </div>
+
+    </div>
+
+</section></div></div>
+
+
+
+
+{% endblock %}
+
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/poc017.js') }}?v=1800"></script>
+<script src="{{ url_for('static', filename='js/settings_beta18.js') }}?v=2000"></script>
+{% endblock %}

@@ -1,0 +1,20 @@
+#torrent-server-status[data-state="online"] {color:#4ade80;background:rgba(34,197,94,.12)}
+#torrent-server-status[data-state="unavailable"] {color:#fbbf24;background:rgba(245,158,11,.12)}
+.hh-torrent-hint {color:var(--muted);font-size:13px;margin-top:12px}
+.hh-torrent-button {display:inline-flex;align-items:center;justify-content:center;padding:.55rem .8rem;border:1px solid #38577d;background:#16263b;color:#93c5fd;border-radius:7px;font:inherit;cursor:pointer;margin:.25rem .2rem .25rem 0}
+.hh-torrent-button:disabled {opacity:.4;cursor:not-allowed}
+.hh-torrent-danger {color:#fca5a5;border-color:#995050}
+.hh-detail-row {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
+.hh-detail-row>span:first-child {flex:1 1 220px;overflow-wrap:anywhere}
+.hh-detail-row input[type=number] {width:100px;color:var(--text);background:var(--background);border:1px solid var(--border);border-radius:6px;padding:6px}
+#torrent-diagnostics,.hh-diagnostic-pre {max-height:24rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#hh-diagnostic-panel summary {cursor:pointer;color:var(--muted)}
+#torrent-service-version {font-size:13px;color:var(--muted);margin-top:6px}
+#torrent-add-root {display:block;width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--border);background:var(--background);color:var(--text);font:inherit;}
+
+/* File priority: compact, dark, keyboard accessible. */
+#torrent-details-content .hh-detail-row:has(>.hh-detail-file-checkbox) > span {flex:1 1 180px;min-width:0;overflow-wrap:anywhere;}
+#torrent-details-content .hh-detail-row:has(>.hh-detail-file-checkbox) > strong {white-space:nowrap;font-size:.86rem;}
+#torrent-details-content .hh-detail-row > select {margin-left:auto;min-width:94px;max-width:100%;padding:6px 9px;border-radius:7px;border:1px solid #475569;background:#111827;color:#e2e8f0;color-scheme:dark;font:inherit;font-size:.85rem;cursor:pointer;}
+#torrent-details-content .hh-detail-row > select:focus-visible {outline:2px solid #60a5fa;outline-offset:2px;}
+#torrent-details-content .hh-detail-row > select:disabled {opacity:.5;cursor:not-allowed;}

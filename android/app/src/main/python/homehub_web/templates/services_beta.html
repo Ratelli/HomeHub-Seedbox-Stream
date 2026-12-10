@@ -1,0 +1,80 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Serviços - HomeHub: Seedbox &amp; Stream
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Serviços</h1>
+        <p>Monitoramento e gerenciamento do servidor</p>
+    </div>
+
+    <span class="status-badge" id="services-status">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<section class="metrics-grid hh201-service-summary">
+
+    <article class="card">
+        <h3>Serviços monitorados</h3>
+        <div class="metric-value"
+             id="services-total">--</div>
+    </article>
+
+    <article class="card">
+        <h3>Em execução</h3>
+        <div class="metric-value text-green"
+             id="services-running">--</div>
+    </article>
+
+    <article class="card">
+        <h3>Parados</h3>
+        <div class="metric-value text-red"
+             id="services-stopped">--</div>
+    </article>
+
+    <article class="card">
+        <h3>Estado desconhecido</h3>
+        <div class="metric-value text-yellow"
+             id="services-unknown">--</div>
+    </article>
+
+</section>
+
+<div class="hh20-two hh20-service-pair"><section class="card section-card">
+
+    <div class="hh201-section-head"><h2>Gerenciamento dos serviços</h2><button type="button" id="services-refresh" class="settings-button">Atualizar</button></div>
+    <div id="service-feedback"
+         class="service-feedback"
+         role="status"
+         aria-live="polite"></div>
+
+    <div class="hh20-table-scroll"><table class="hh20-table"><thead><tr><th>Serviço</th><th>Estado</th><th>Porta TCP</th><th>Conectividade</th><th>Ações</th></tr></thead><tbody id="services-list"></tbody></table></div>
+
+</section><section class="card section-card "><h2>Detalhes técnicos dos serviços</h2><div class="hh20-table-scroll"><table class="hh20-table"><thead><tr><th>Serviço</th><th>PID</th><th>Supervisor</th><th>Tempo de execução</th><th>Inicialização</th></tr></thead><tbody id="hh20-service-tech"></tbody></table></div><p class="section-note">Pausar a coleta não interrompe a manutenção da quarentena nem as proteções do microSD.</p></section></div>
+
+<template id="service-template"><tr><td><strong data-field="name"></strong><small data-field="description"></small></td><td><span class="service-state" data-field="status"></span></td><td data-field="port"></td><td data-field="connection"></td><td><span class="hh20-web-note" hidden>Gerenciado pelo APK</span><div class="service-actions"><button type="button" class="service-button btn-start" data-action="start" disabled>Iniciar</button><button type="button" class="service-button btn-stop" data-action="stop" disabled>Parar</button><button type="button" class="service-button btn-restart" data-action="restart" disabled>Reiniciar</button></div></td></tr></template><template id="hh20-service-tech-template"><tr><td data-field="name"></td><td data-field="pid"></td><td data-field="supervisor"></td><td data-field="uptime"></td><td data-field="auto-start"></td></tr></template>
+
+<footer class="page-footer">
+
+    Última atualização:
+    <span id="services-last-update">--</span>
+
+</footer>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script src="{{ url_for('static', filename='js/services_beta18.js') }}?v=2000">
+</script>
+
+{% endblock %}
+

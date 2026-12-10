@@ -1,0 +1,114 @@
+{% from "components/navigation.html" import nav_link with context %}
+{% from "components/icons.html" import icon %}
+
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+
+    <title>
+        {% block title %}
+        HomeHub: Seedbox &amp; Stream
+        {% endblock %}
+    </title>
+
+    
+
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}?v=2000">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/compact20.css') }}?v=2001">
+    <link rel="icon" type="image/png" href="/static/img/homehub-favicon.png?v=3">
+</head>
+
+<body class="hh20-shell">
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <img class="homehub-brand-icon"
+                 src="{{ url_for('static', filename='img/homehub-sidebar-icon.png') }}"
+                 alt="HomeHub">
+
+            <div>
+                <h2>HomeHub</h2>
+                <small>Seedbox &amp; Stream</small>
+            </div>
+        </div>
+
+        <nav class="navigation">
+
+            {{ nav_link("web.dashboard", "Dashboard", "dashboard") }}
+
+            {{ nav_link("web.hardware", "Hardware", "hardware") }}
+
+            {{ nav_link("web.torrents", "Torrents", "download") }}
+
+            {{ nav_link("web.files", "Arquivos", "folder") }}
+
+            {{ nav_link("web.services", "Serviços", "server") }}
+
+            {{ nav_link("web.media", "Servidor de mídia", "media") }}
+
+            {{ nav_link("web.history", "Histórico", "history") }}
+
+            {{ nav_link("web.settings", "Configurações", "settings") }}
+
+            {{ nav_link("web.contact", "Contato e doações", "contact") }}
+
+        </nav>
+
+	<div class="sidebar-account">
+
+	    <span>Administrador</span>
+
+	    <strong>{{ session.get("username") }}</strong>
+
+	    <form method="POST"
+	          action="{{ url_for('auth.logout') }}">
+
+	        <input type="hidden"
+	               name="csrf_token"
+	               value="{{ csrf_token() }}">
+
+	        <button type="submit" class="logout-button">
+                    {{ icon("logout", 18) }}
+                    Sair
+                </button>
+
+	    </form>
+
+	</div>
+
+        <div class="sidebar-footer">
+            HomeHub: Seedbox &amp; Stream
+            <small>v{{ config["APP_VERSION"] }}</small>
+        </div>
+
+    
+    </aside>
+
+    <main class="main-content">
+
+        {% block content %}
+        {% endblock %}
+
+        <div class="hh20-brand-footer">HomeHub: Seedbox &amp; Stream · v{{ config["APP_VERSION"] }}</div>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/utils.js') }}?v=2000">
+    </script>
+
+    <script src="{{ url_for('static', filename='js/session.js') }}">
+    </script>
+
+    {% block scripts %}
+    {% endblock %}
+
+</body>
+</html>
+

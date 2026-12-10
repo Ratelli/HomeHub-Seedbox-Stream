@@ -1,0 +1,200 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Dashboard - HomeHub: Seedbox &amp; Stream
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Dashboard</h1>
+        <p id="device-model">
+            Consultando dispositivo...
+        </p>
+    </div>
+
+    <span class="status-badge" id="server-status">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<div class="hh20-three hh20-dashboard-top"><section class="card section-card hh20-resources"><h2>Recursos do dispositivo</h2><section class="hh20-resource-list">
+
+    <article class="card">
+        <h3>Memória RAM</h3>
+
+        <div class="metric-value" id="memory-percent">
+            --%
+        </div>
+
+        <div class="progress">
+            <div class="progress-fill"
+                 id="memory-bar"></div>
+        </div>
+
+        <p id="memory-details">-- GiB</p>
+    </article>
+
+    <article class="card">
+        <h3>Armaz. interno</h3>
+
+        <div class="metric-value" id="storage-percent">
+            --%
+        </div>
+
+        <div class="progress">
+            <div class="progress-fill green"
+                 id="storage-bar"></div>
+        </div>
+
+        <p id="storage-details">-- GiB</p>
+    </article>
+
+    <template id="dashboard-external-storage"></template>
+
+    <article class="card">
+        <h3>Bateria</h3>
+
+        <div class="metric-value" id="battery-percent">
+            --%
+        </div>
+
+        <div class="progress">
+            <div class="progress-fill green"
+                 id="battery-bar"></div>
+        </div>
+
+        <p id="battery-status">--</p>
+    </article>
+
+    <article class="card">
+        <h3>Temperatura</h3>
+
+        <div class="metric-value" id="temperature">
+            -- °C
+        </div>
+
+        <p id="thermal-status">--</p>
+    </article>
+
+</section></section><section class="card section-card">
+
+    <h2>Transmission</h2>
+
+    <p id="transmission-status">
+        Integração pendente
+    </p>
+
+    <div class="metrics-grid">
+
+        <div class="inner-card">
+            <h3>↑ Upload</h3>
+            <div class="metric-value text-green"
+                 id="upload-speed">
+                -- kB/s
+            </div>
+        </div>
+
+        <div class="inner-card">
+            <h3>↓ Download</h3>
+            <div class="metric-value text-blue"
+                 id="download-speed">
+                -- kB/s
+            </div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Total enviado</h3>
+            <div class="metric-value" id="uploaded">
+                -- GB
+            </div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Total recebido</h3>
+            <div class="metric-value" id="downloaded">
+                -- GB
+            </div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Ratio global</h3>
+            <div class="metric-value" id="ratio">
+                --
+            </div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Torrents ativos</h3>
+            <div class="metric-value" id="active-torrents">
+                --
+            </div>
+        </div>
+
+    </div>
+
+</section><section class="card section-card">
+
+    <h2>Processador</h2>
+
+    <p id="cpu-details">
+        Carregando informações...
+    </p>
+
+    <div class="cpu-grid" id="cpu-cores"></div>
+
+<section class="hh20-uptime">
+
+    <article class="card">
+        <h3>Uptime do Android</h3>
+        <div id="system-uptime">--</div>
+    </article>
+
+    <article class="card">
+        <h3>Uptime da API</h3>
+        <div id="api-uptime">--</div>
+    </article>
+
+</section></section></div><section class="card section-card">
+    <h2>Monitoramento em tempo real</h2>
+    <p>Últimos 5 minutos de monitoramento</p>
+    <div class="charts-grid">
+        <article class="chart-card">
+            <h3>Utilização da memória RAM</h3>
+            <div class="chart-container"><canvas id="memory-chart"></canvas></div>
+        </article>
+        <article class="chart-card">
+            <h3>Temperatura da bateria</h3>
+            <div class="chart-container"><canvas id="temperature-chart"></canvas></div>
+        </article>
+        <article class="chart-card">
+            <h3>Upload - Transmission</h3>
+            <div class="chart-container"><canvas id="upload-chart"></canvas></div>
+        </article>
+        <article class="chart-card">
+            <h3>Download - Transmission</h3>
+            <div class="chart-container"><canvas id="download-chart"></canvas></div>
+        </article>
+    </div>
+    <p class="section-note" id="dashboard-history-status">Consultando histórico...</p>
+</section>
+
+<footer class="page-footer">
+
+    Última atualização:
+    <span id="last-update">--</span>
+
+</footer>
+
+{% endblock %}
+
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=2000"></script>
+{% endblock %}

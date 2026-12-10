@@ -1,0 +1,808 @@
+{% extends "base.html" %}
+{% from "components/icons.html" import icon %}
+
+{% block title %}
+Arquivos | HomeHub
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Arquivos</h1>
+        <p>Gerenciamento do armazenamento do servidor</p>
+    </div>
+
+    <span class="status-badge" id="files-status">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<div id="files-roots" class="hh20-two hh201-volumes"><section class="card section-card hh20-capacity"><h2>Armazenamento interno</h2>
+
+<div class="metrics-grid">
+
+    <div class="card">
+        <span class="metric-label">Capacidade total</span>
+        <div class="metric-value" id="files-storage-total">--</div>
+    </div>
+
+    <div class="card">
+        <span class="metric-label">Espaço utilizado</span>
+        <div class="metric-value" id="files-storage-used">--</div>
+    </div>
+
+    <div class="card">
+        <span class="metric-label">Espaço disponível</span>
+        <div class="metric-value text-green"
+             id="files-storage-free">--</div>
+    </div>
+
+    <div class="card">
+        <span class="metric-label">Ocupação</span>
+        <div class="metric-value" id="files-storage-percent">--</div>
+
+        <div class="files-storage-progress">
+            <div id="files-storage-fill"></div>
+        </div>
+    </div>
+
+</div>
+
+<div id="hh201-internal-roots" class="hh201-volume-roots"></div></section>
+<section class="card section-card hh20-capacity"><h2>Armazenamento externo (microSD)</h2>
+<div id="hh20-file-external" class="hh201-external"><p>Consultando armazenamento...</p></div>
+<div id="hh201-external-roots" class="hh201-volume-roots"></div></section></div>
+<section class="card section-card"
+         id="upload-section">
+
+    <h2>Upload de arquivos</h2>
+
+    <div class="upload-destination">
+
+        {{ icon("folder", 24) }}
+
+        <div>
+
+            <small>Destino selecionado</small>
+
+            <strong id="upload-destination">
+                Selecione Arquivos gerais
+            </strong>
+
+        </div>
+
+    </div>
+
+    <div id="upload-drop-zone" class="upload-drop-zone">
+
+        {{ icon("upload", 24) }}
+
+        <div class="upload-drop-description">
+
+            <strong>Arraste e solte seus arquivos aqui</strong>
+
+            <small>ou selecione arquivos do seu dispositivo</small>
+
+        </div>
+
+        <input type="file"
+               id="upload-input"
+               multiple
+               hidden>
+
+        <button type="button"
+                id="upload-select"
+                class="upload-primary-button"
+                disabled>
+            Selecionar arquivos
+        </button>
+
+    </div>
+
+    <div class="upload-toolbar">
+
+        <button type="button"
+                id="upload-start"
+                class="upload-primary-button"
+                disabled>
+            {{ icon("upload", 18) }}
+            Iniciar envios
+        </button>
+
+        <button type="button"
+                id="upload-clear"
+                class="upload-secondary-button"
+                disabled>
+            Limpar finalizados
+        </button>
+
+    <div class="upload-inline-notes">
+<p id="upload-summary"
+       class="section-note"
+       role="status">
+        Nenhuma transferência na fila.
+    </p>
+<p class="section-note upload-guidance">
+Envios sequenciais, sem sobrescrever arquivos. Mantenha esta página aberta.
+</p>
+</div>
+</div>
+
+    <div id="upload-queue"
+         class="upload-queue">
+    </div>
+
+    
+
+</section>
+
+<section class="card section-card">
+
+    <h2>Explorador de arquivos</h2>
+
+    <div id="files-breadcrumb"
+         class="files-breadcrumb"
+         aria-label="Diretório atual">
+    </div>
+
+    <div class="files-toolbar">
+
+        <button type="button"
+                id="files-parent"
+                class="settings-button"
+                disabled>
+            Voltar
+        </button>
+
+        <button type="button"
+                id="files-refresh"
+                class="settings-button">
+            {{ icon("refresh", 18) }}
+            Atualizar
+        </button>
+
+        <button type="button"
+                id="files-new-folder"
+                class="settings-button"
+                disabled>
+            {{ icon("folder-plus", 18) }}
+            Nova pasta
+        </button>
+
+        <input type="search"
+               id="files-search"
+               placeholder="Pesquisar nesta página..."
+               aria-label="Pesquisar arquivos">
+
+        <select id="files-sort"
+                aria-label="Ordenar arquivos">
+
+            <option value="name">Nome (A-Z)</option>
+            <option value="name-desc">Nome (Z-A)</option>
+            <option value="size">Maior tamanho</option>
+            <option value="size-asc">Menor tamanho</option>
+            <option value="date">Mais recentes</option>
+            <option value="date-asc">Mais antigos</option>
+
+        </select>
+
+    </div>
+
+    <div class="files-selection-toolbar">
+
+        <label class="files-select-label">
+
+            <input type="checkbox"
+                   id="files-select-all"
+                   disabled>
+
+            Selecionar todos desta página
+
+        </label>
+
+        <span id="files-selected-count">
+            0 itens selecionados
+        </span>
+
+        <button type="button"
+                id="files-clear-selection"
+                class="settings-button"
+                disabled>
+            Limpar seleção
+        </button>
+
+    </div>
+
+    <div class="files-operation-toolbar">
+        <button type="button" id="files-download-selection" class="settings-button" disabled>
+            {{ icon("download", 18) }} Baixar
+        </button>
+
+        <button type="button"
+                id="files-copy"
+                class="settings-button"
+                disabled>
+            {{ icon("copy", 18) }}
+            Copiar
+        </button>
+
+        <button type="button"
+                id="files-move"
+                class="settings-button"
+                disabled>
+            {{ icon("move", 18) }}
+            Mover
+        </button>
+
+        <button type="button"
+                id="files-rename"
+                class="settings-button"
+                disabled>
+            {{ icon("edit", 18) }}
+            Renomear
+        </button>
+
+        <button type="button"
+                id="files-delete"
+                class="settings-button files-danger-button"
+                disabled>
+
+            <svg width="18"
+                 height="18"
+                 viewBox="0 0 24 24"
+                 fill="none"
+                 stroke="currentColor"
+                 stroke-width="2"
+                 stroke-linecap="round"
+                 stroke-linejoin="round"
+                 aria-hidden="true">
+
+                <path d="M3 6h18"/>
+                <path d="M19 6v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6"/>
+                <path d="M8 6V3h8v3"/>
+                <path d="M10 10v7M14 10v7"/>
+
+            </svg>
+
+            Excluir
+
+        </button>
+
+    </div>
+
+    <div class="files-operation-toolbar"><button type="button" id="files-share-existing" class="settings-button" disabled>Compartilhar no DLNA</button><button type="button" id="files-unshare-existing" class="settings-button files-danger-button" disabled>Parar de compartilhar</button></div>
+    <p id="files-downloads-share-status" class="section-note" role="status" hidden></p>
+    <p id="files-protection-message"
+       class="files-protection-message"
+       role="status">
+    </p>
+
+    <div id="files-entries" class="files-entries">
+        Selecione um local de armazenamento.
+    </div>
+
+    <div class="files-pagination">
+
+        <button type="button"
+                id="files-previous"
+                class="settings-button"
+                disabled>
+            Anterior
+        </button>
+
+        <span id="files-page">Página --</span>
+
+        <button type="button"
+                id="files-next"
+                class="settings-button"
+                disabled>
+            Próxima
+        </button>
+
+    </div>
+
+    <p id="files-summary"
+       class="section-note"
+       role="status"
+       aria-live="polite">
+    </p>
+
+    <p class="section-note">
+        Baixe arquivos diretamente para seu dispositivo.
+        O arquivo original permanecerá no servidor.
+        Prefira arquivos com download concluído no Transmission.
+    </p>
+
+</section>
+
+<section class="card section-card"
+         id="copy-section">
+
+    <h2>Operações de arquivos</h2>
+
+    <p id="copy-status-note"
+       class="section-note">
+        Consultando operações...
+    </p>
+
+    <div id="copy-job" class="upload-item" hidden>
+
+        <div class="upload-item-header">
+
+            <div class="upload-item-info">
+
+                <strong id="copy-job-title">
+                    Operação interna no servidor
+                </strong>
+
+                <small id="copy-job-destination"></small>
+
+                <small id="copy-job-status"
+                       class="upload-item-status">
+                </small>
+
+            </div>
+
+            <strong id="copy-job-percent"
+                    class="upload-percent">0%</strong>
+
+        </div>
+
+        <progress id="copy-job-progress"
+                  class="upload-progress"
+                  max="100"
+                  value="0"
+                  aria-label="Progresso da copia">
+        </progress>
+
+        <small id="copy-job-current"></small>
+
+        <div class="upload-metrics">
+
+            <div class="upload-metric">
+                <small id="copy-job-bytes-label">Transferido</small>
+                <strong id="copy-job-bytes">--</strong>
+            </div>
+
+            <div class="upload-metric">
+                <small id="copy-job-speed-label">Velocidade média</small>
+                <strong id="copy-job-speed">--</strong>
+            </div>
+
+            <div class="upload-metric">
+                <small>Tempo decorrido</small>
+                <strong id="copy-job-elapsed">--</strong>
+            </div>
+
+            <div class="upload-metric">
+                <small>Tempo restante</small>
+                <strong id="copy-job-remaining">--</strong>
+            </div>
+
+            <div class="upload-metric">
+                <small id="copy-job-files-label">Arquivos processados</small>
+                <strong id="copy-job-files">--</strong>
+            </div>
+
+            <div class="upload-metric">
+                <small>Itens concluídos</small>
+                <strong id="copy-job-items">--</strong>
+            </div>
+
+        </div>
+
+        <p id="copy-job-message"
+           class="upload-message"
+           role="status"></p>
+
+        <button type="button"
+                id="copy-job-cancel"
+                class="upload-cancel-button"
+                disabled>
+            Cancelar cópia
+        </button>
+
+        <p id="copy-command-message"
+           class="files-dialog-message"></p>
+
+    </div>
+
+    <p class="section-note">
+        As operações são executadas diretamente pelo servidor.
+        Você pode navegar por outras páginas durante a operação.
+    </p>
+
+</section>
+
+
+<section class="card section-card"
+         id="recovery-section">
+
+    <h2>Transferências interrompidas</h2>
+
+    <p class="section-note">
+        Analise transferências pendentes antes de
+        liberar seus registros. Conteúdos recuperados
+        serão encaminhados para a quarentena.
+    </p>
+
+    <div class="settings-actions">
+
+        <button type="button"
+                class="settings-button"
+                id="recovery-refresh">
+            Atualizar diagnóstico
+        </button>
+
+    </div>
+
+    <p class="section-note"
+       id="recovery-feedback"
+       role="status"
+       aria-live="polite">
+        Consultando transferências...
+    </p>
+
+    <div id="recovery-items"
+         class="upload-queue"></div>
+
+</section>
+
+<section class="card section-card"
+         id="quarantine-section">
+
+    <h2>Quarentena de arquivos</h2>
+
+    <div class="details-grid">
+
+        <div class="detail-item">
+            <span>Itens preservados</span>
+            <strong id="quarantine-total">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Tamanho registrado</span>
+            <strong id="quarantine-size">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Itens expirados</span>
+            <strong id="quarantine-expired">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Retenção</span>
+            <strong id="quarantine-retention">--</strong>
+        </div>
+
+    </div>
+
+    <div class="settings-actions">
+
+        <button type="button"
+                class="settings-button"
+                id="quarantine-refresh">
+            Atualizar quarentena
+        </button>
+
+    </div>
+
+    <p id="quarantine-feedback"
+       class="section-note"
+       role="status"
+       aria-live="polite">
+        Consultando quarentena...
+    </p>
+
+    <div id="quarantine-items"
+         class="upload-queue"></div>
+
+    <p class="section-note">
+        Os itens expirados são analisados automaticamente
+        a cada hora. Conteúdos com conflitos permanecem
+        protegidos para revisão manual.
+    </p>
+
+</section>
+
+<dialog id="copy-dialog"
+        class="files-dialog copy-dialog"
+        aria-labelledby="copy-dialog-title">
+
+    <div class="copy-dialog-content">
+
+        <div class="files-dialog-header">
+
+            {{ icon("copy", 28) }}
+
+            <h2 id="copy-dialog-title">Copiar itens</h2>
+
+        </div>
+
+        <div class="files-dialog-location">
+
+            <small>Origem</small>
+
+            <strong id="copy-source"></strong>
+
+            <ul id="copy-source-items"></ul>
+
+        </div>
+
+        <div id="rename-fields"
+             class="rename-fields"
+             hidden>
+
+            <label for="rename-name">
+                Novo nome
+            </label>
+
+            <input type="text"
+                   id="rename-name"
+                   maxlength="255"
+                   autocomplete="off">
+
+            <small id="rename-preview"></small>
+
+        </div>
+
+        <div id="copy-destination-browser"
+             class="copy-destination-browser"
+             role="group"
+             aria-labelledby="copy-destination-label">
+
+        <div id="copy-destination-label">Selecione o destino</div>
+
+        <div class="rename-fields">
+            <label for="copy-destination-root">
+                Armazenamento de destino
+            </label>
+            <select id="copy-destination-root" disabled>
+            </select>
+        </div>
+
+        <div class="files-dialog-location">
+
+            <small>Diretório atual</small>
+
+            <strong id="copy-destination"></strong>
+
+        </div>
+
+        <div class="copy-browser-toolbar">
+
+            <button type="button"
+                    id="copy-browser-back"
+                    class="upload-secondary-button">
+                Voltar
+            </button>
+
+            <button type="button"
+                    id="copy-browser-refresh"
+                    class="upload-secondary-button">
+                Atualizar
+            </button>
+
+        </div>
+
+        <div id="copy-browser-entries"
+             class="copy-browser-entries">
+        </div>
+
+        <div class="copy-browser-toolbar">
+
+            <button type="button"
+                    id="copy-browser-prev"
+                    class="upload-secondary-button">
+                Anterior
+            </button>
+
+            <small id="copy-browser-page"></small>
+
+            <button type="button"
+                    id="copy-browser-next"
+                    class="upload-secondary-button">
+                Próxima
+            </button>
+
+        </div>
+
+        </div>
+
+        <div id="copy-plan"
+             class="files-dialog-location"
+             hidden>
+
+            <small>Resumo da operação</small>
+
+            <strong id="copy-plan-items"></strong>
+
+            <span id="copy-plan-size"></span>
+
+            <span id="copy-plan-free"></span>
+
+            <small id="copy-plan-note">
+                Nenhum arquivo existente será sobrescrito.
+            </small>
+
+            <div id="delete-confirmation"
+                 class="delete-confirmation"
+                 hidden>
+
+                <strong>Exclusão permanente</strong>
+
+                <p>
+                    Todos os arquivos e subpastas selecionados
+                    serão removidos definitivamente.
+                    Esta operação não poderá ser desfeita.
+                </p>
+
+                <label class="delete-confirmation-label">
+
+                    <input type="checkbox"
+                           id="delete-confirm-checkbox">
+
+                    <span>
+                        Estou ciente de que os itens serão
+                        excluídos permanentemente.
+                    </span>
+
+                </label>
+
+            </div>
+
+        </div>
+
+        <p id="copy-dialog-message"
+           class="files-dialog-message"
+           role="status"></p>
+
+        <div class="files-dialog-actions">
+
+            <button type="button"
+                    id="copy-dialog-close"
+                    class="upload-secondary-button">
+                Cancelar
+            </button>
+
+            <button type="button"
+                    id="copy-prepare"
+                    class="upload-primary-button"
+                    disabled>
+                Verificar destino
+            </button>
+
+            <button type="button"
+                    id="copy-start"
+                    class="upload-primary-button"
+                    hidden
+                    disabled>
+                Confirmar cópia
+            </button>
+
+        </div>
+
+    </div>
+
+</dialog>
+
+<dialog id="files-folder-dialog"
+        class="files-dialog"
+        aria-labelledby="files-folder-title">
+
+    <form id="files-folder-form">
+
+        <div class="files-dialog-header">
+
+            {{ icon("folder-plus", 28) }}
+
+            <h2 id="files-folder-title">
+                Criar nova pasta
+            </h2>
+
+        </div>
+
+        <div class="files-dialog-location">
+
+            <small>Local de destino</small>
+
+            <strong id="files-folder-location"></strong>
+
+        </div>
+
+        <label for="files-folder-name">
+            Nome da pasta
+        </label>
+
+        <input type="text"
+               id="files-folder-name"
+               placeholder="Ex.: Documentos"
+               maxlength="255"
+               autocomplete="off"
+               required
+               autofocus>
+
+        <div class="files-media-option">
+
+            <label for="files-folder-share-media">
+                <input type="checkbox"
+                       id="files-folder-share-media">
+                <span>Disponibilizar no servidor de mídia</span>
+            </label>
+            <label for="files-folder-media-type">Tipo de mídia</label>
+            <select id="files-folder-media-type" disabled><option value="all">Todos</option><option value="V">Vídeos</option><option value="A">Músicas</option><option value="P">Imagens</option></select>
+
+            <small>
+                Compartilhe vídeos, músicas e imagens
+                com dispositivos da rede local.
+                Subpastas de pastas compartilhadas
+                herdam essa permissão.
+                A atualização pode interromper reproduções.
+            </small>
+
+        </div>
+
+        <p id="files-folder-message"
+           class="files-dialog-message"
+           role="status"
+           aria-live="polite">
+        </p>
+
+        <div class="files-dialog-actions">
+
+            <button type="button"
+                    id="files-folder-cancel"
+                    class="upload-secondary-button">
+                Cancelar
+            </button>
+
+            <button type="submit"
+                    id="files-folder-submit"
+                    class="upload-primary-button">
+                Criar pasta
+            </button>
+
+        </div>
+
+    </form>
+
+</dialog>
+
+<dialog id="files-share-dialog" class="files-dialog"><form id="files-share-form">
+    <h2>Compartilhar pasta no DLNA</h2><p id="files-share-location"></p>
+    <label for="files-share-type">Tipo de mídia</label><select id="files-share-type"><option value="all">Todos</option><option value="V">Vídeos</option><option value="A">Músicas</option><option value="P">Imagens</option></select>
+    <p class="section-note">A pasta ficará acessível na rede local sem autenticação. O DLNA pode reiniciar.</p>
+    <p id="files-share-message" role="status"></p><div class="files-dialog-actions"><button type="button" id="files-share-cancel" class="upload-secondary-button">Fechar</button><button type="submit" id="files-share-confirm" class="upload-primary-button">Compartilhar</button></div>
+</form></dialog>
+<template id="files-folder-icon">
+    {{ icon("folder", 24) }}
+</template>
+
+<template id="files-file-icon">
+    {{ icon("file", 24) }}
+</template>
+
+<template id="files-download-icon">
+    {{ icon("download", 18) }}
+</template>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script src="{{ url_for('static', filename='js/files.js') }}?v=2011">
+</script>
+
+<script src="{{ url_for('static', filename='js/uploads.js') }}">
+</script>
+
+<script src="{{ url_for('static', filename='js/copies.js') }}">
+</script>
+
+<script src="{{ url_for('static', filename='js/quarantine.js') }}">
+</script>
+
+{% endblock %}

@@ -1,0 +1,375 @@
+package com.homehub.seedboxstream
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+class HomeHubService : Service() {
+
+    enum class Phase {
+        STOPPED, STARTING, RUNNING,
+        STOPPING, RESTARTING, ERROR
+    }
+
+    companion object {
+        const val ACTION_START = "homehub.START"
+        const val ACTION_STOP = "homehub.STOP"
+        const val ACTION_RESTART = "homehub.RESTART"
+
+        private const val CHANNEL = "homehub_server"
+        private const val NOTIFICATION_ID = 18080
+
+        private val executor = Executors.newSingleThreadExecutor()
+        private var generation = 0
+
+        @Volatile
+        var phase = Phase.STOPPED
+            private set
+
+        @Volatile
+        var status = "Servidor parado"
+            private set
+
+        @Volatile
+        var wakeLockHeld = false
+            private set
+    }
+
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var foreground = false
+    private var destroyed = false
+    private var instanceGeneration = 0
+    private var terminal: Pair<Phase, String>? = null
+
+    override fun onCreate() {
+        super.onCreate()
+
+        generation++
+        instanceGeneration = generation
+
+        val channel = NotificationChannel(
+            CHANNEL,
+            "Servidor HomeHub",
+            NotificationManager.IMPORTANCE_LOW
+        )
+
+        getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(channel)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun publish(next: Phase, message: String) {
+        status = message
+        phase = next
+    }
+
+    @android.annotation.SuppressLint("WakelockTimeout")
+    private fun acquireLock() {
+        val manager = getSystemService(PowerManager::class.java)
+
+        val lock = manager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "HomeHub:Server"
+        )
+
+        lock.setReferenceCounted(false)
+        wakeLock = lock
+        lock.acquire()
+        wakeLockHeld = lock.isHeld
+    }
+
+    private fun releaseLock() {
+        try {
+            wakeLock?.let {
+                if (it.isHeld) it.release()
+            }
+        } finally {
+            if (instanceGeneration == generation) {
+                wakeLockHeld = wakeLock?.isHeld == true
+            }
+
+            if (wakeLock?.isHeld != true) {
+                wakeLock = null
+            }
+        }
+    }
+
+    private fun notification(message: String): Notification {
+
+        val openIntent = PendingIntent.getActivity(
+            this, 1,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val stopIntent = PendingIntent.getService(
+            this, 2,
+            Intent(this, HomeHubService::class.java)
+                .setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or
+                PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_homehub_notification)
+            .setContentTitle("HomeHub")
+            .setContentText(message)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+
+        if (phase == Phase.RUNNING) {
+            builder.addAction(
+                Notification.Action.Builder(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "Parar servidor",
+                    stopIntent
+                ).build()
+            )
+        }
+
+        return builder.build()
+    }
+
+    private fun updateNotification(message: String) {
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, notification(message))
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+
+        val action = intent?.action
+
+        when (action) {
+
+            ACTION_START -> {
+                if (foreground) return START_NOT_STICKY
+
+                publish(
+                    Phase.STARTING,
+                    "Inicializando servidor..."
+                )
+
+                try {
+                    val type = if (Build.VERSION.SDK_INT >= 34) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    } else {
+                        0
+                    }
+
+                    startForeground(
+                        NOTIFICATION_ID,
+                        notification(status),
+                        type
+                    )
+
+                    foreground = true
+                    acquireLock()
+                    runOperation(ACTION_START)
+
+                } catch (error: Throwable) {
+                    finishService(
+                        Phase.ERROR,
+                        "Erro na inicializacao: $error"
+                    )
+                }
+            }
+
+            ACTION_STOP, ACTION_RESTART -> {
+
+                if (!foreground) {
+                    terminal = Phase.STOPPED to "Servidor parado"
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+
+                if (phase != Phase.RUNNING) {
+                    return START_NOT_STICKY
+                }
+
+                if (action == ACTION_STOP) {
+                    publish(Phase.STOPPING, "Encerrando servidor...")
+                } else {
+                    publish(Phase.RESTARTING, "Reiniciando servidor...")
+                }
+
+                updateNotification(status)
+                runOperation(action)
+            }
+
+            else -> {
+                if (!foreground) stopSelf()
+            }
+        }
+
+        return START_NOT_STICKY
+    }
+
+    private fun startPython(): String {
+
+        if (!Python.isStarted()) {
+            Python.start(AndroidPlatform(applicationContext))
+        }
+
+        val result = Python.getInstance()
+            .getModule("homehub_probe")
+            .callAttr("health_check", applicationContext)
+            .toString()
+
+        return JSONObject(result).toString(4)
+    }
+
+    private fun stopPython() {
+        if (Python.isStarted()) {
+            Python.getInstance()
+                .getModule("homehub_probe")
+                .callAttr("stop_server")
+        }
+    }
+
+    private fun runOperation(action: String) {
+
+        executor.execute {
+
+            var result = ""
+            var failure: Throwable? = null
+
+            try {
+                if (action != ACTION_START) {
+                    stopPython()
+                }
+
+                if (action != ACTION_STOP) {
+                    result = startPython()
+                }
+
+            } catch (error: Throwable) {
+                failure = error
+
+                try {
+                    stopPython()
+                } catch (cleanup: Throwable) {
+                    error.addSuppressed(cleanup)
+                }
+
+                Log.e("HomeHubService", "Operation failed", error)
+            }
+
+            mainExecutor.execute {
+
+                if (!destroyed && generation == instanceGeneration) {
+
+                    when {
+                        failure != null -> finishService(
+                            Phase.ERROR,
+                            "Erro: $failure"
+                        )
+
+                        action == ACTION_STOP -> finishService(
+                            Phase.STOPPED,
+                            "Servidor parado"
+                        )
+
+                        else -> {
+                            publish(
+                                Phase.RUNNING,
+                                "Servidor em funcionamento!\n\n$result"
+                            )
+
+                            updateNotification(
+                                "Servidor ativo - Porta 18080"
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun finishService(next: Phase, message: String) {
+
+        terminal = next to message
+
+        try {
+            releaseLock()
+        } catch (error: Throwable) {
+            terminal = Phase.ERROR to "Erro no Wake Lock: $error"
+            Log.e("HomeHubService", "Wake lock release failed", error)
+        }
+
+        stopSelf()
+    }
+
+    override fun onDestroy() {
+
+        destroyed = true
+
+        if (foreground) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
+
+        val finalState = terminal
+
+        if (finalState != null) {
+
+            if (generation == instanceGeneration) {
+                publish(finalState.first, finalState.second)
+            }
+
+        } else {
+
+            if (generation == instanceGeneration) {
+                publish(Phase.STOPPING, "Encerrando servidor...")
+            }
+
+            executor.execute {
+
+                var failure: Throwable? = null
+
+                try {
+                    stopPython()
+                } catch (error: Throwable) {
+                    failure = error
+                    Log.e("HomeHubService", "Shutdown failed", error)
+                }
+
+                mainExecutor.execute {
+
+                    try {
+                        releaseLock()
+                    } catch (error: Throwable) {
+                        failure = error
+                    }
+
+                    if (generation == instanceGeneration) {
+                        if (failure == null) {
+                            publish(Phase.STOPPED, "Servidor parado")
+                        } else {
+                            publish(Phase.ERROR, "Erro ao parar: $failure")
+                        }
+                    }
+                }
+            }
+        }
+
+        super.onDestroy()
+    }
+}

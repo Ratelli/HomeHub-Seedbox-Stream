@@ -1,0 +1,52 @@
+# Sugestao: mesclar com .gitignore existente, sem substituicao automatica.
+# Ambiente de desenvolvimento
+**/.gradle/
+**/.idea/
+**/.kotlin/
+**/build/
+**/local.properties
+**/.venv/
+**/venv/
+**/__pycache__/
+*.py[cod]
+*.iml
+
+# Chaves, configuracoes e dados locais
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pk8
+*.key
+*.pem
+.env
+.env.*
+**/keystore.properties
+**/signing.properties
+*.sqlite
+*.sqlite3
+*.db
+*.log
+*.torrent
+
+# Artefatos de distribuicao e backups (usar Releases)
+/releases/
+*.apk
+*.aab
+*.apks
+*.idsig
+*.tar.gz
+*.zip
+*.rar
+*.partial
+
+/alpha-source/
+**/.externalNativeBuild/
+**/.cxx/
+*.pkcs12
+*.resume
+*.db-wal
+*.db-shm
+*.7z
+**/secrets.properties
+!/android/app/src/main/assets/homehub-third-party-licenses.zip

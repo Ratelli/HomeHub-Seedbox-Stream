@@ -1,0 +1,17 @@
+{% from "components/icons.html" import icon %}
+
+{% macro nav_link(endpoint, label, icon_name) -%}
+
+    <a href="{{ url_for(endpoint) }}"
+       class="nav-item {% if request.endpoint == endpoint %}active{% endif %}"
+       {% if request.endpoint == endpoint %}
+       aria-current="page"
+       {% endif %}>
+
+        {{ icon(icon_name) }}
+
+        <span>{{ label }}</span>
+
+    </a>
+
+{%- endmacro %}

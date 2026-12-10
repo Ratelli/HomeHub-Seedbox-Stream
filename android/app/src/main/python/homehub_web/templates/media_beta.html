@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}
+Servidor de mídia | HomeHub
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Servidor de mídia</h1>
+        <p>Compartilhamento multimídia via DLNA/UPnP</p>
+    </div>
+
+    <span class="status-badge" id="media-status">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<div class="hh20-two hh20-media-top"><section class="card section-card "><h2>Biblioteca e conexões</h2><div class="metrics-grid">
+
+    {% set metrics = [
+        ("videos", "Vídeos"),
+        ("audio", "Músicas"),
+        ("images", "Imagens"),
+        ("total", "Total de arquivos"),
+        ("clients", "Clientes conhecidos"),
+        ("connections", "Conexões abertas")
+    ] %}
+
+    {% for metric_id, metric_name in metrics %}
+
+    <div class="card">
+
+        <span class="metric-label">{{ metric_name }}</span>
+
+        <div class="metric-value"
+             id="media-{{ metric_id }}">--</div>
+
+    </div>
+
+    {% endfor %}
+
+</div>
+
+</section><section class="card section-card">
+
+    <h2>Informações do servidor</h2>
+
+    <div class="details-grid">
+
+        {% set details = [
+            ("name", "Nome do servidor"),
+            ("version", "Software"),
+            ("port", "Porta TCP"),
+            ("interface", "Interface de rede"),
+            ("inotify", "Indexação automática"),
+            ("transcoding", "Transcodificação"),
+            ("pid", "PID"),
+            ("supervisor", "Supervisor"),
+            ("uptime", "Tempo de execução"),
+            ("autostart", "Inicialização pelo supervisor"),
+            ("connection", "Conectividade TCP")
+        ] %}
+
+        {% for detail_id, detail_name in details %}
+
+        <div class="detail-item">
+
+            <span>{{ detail_name }}</span>
+
+            <strong id="media-{{ detail_id }}">--</strong>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+
+    <div class="service-actions">
+
+        <button type="button"
+                class="service-button btn-start"
+                id="media-start" disabled>
+            ▶ Iniciar
+        </button>
+
+        <button type="button"
+                class="service-button btn-stop"
+                id="media-stop" disabled>
+            ■ Parar
+        </button>
+
+        <button type="button"
+                class="service-button btn-restart"
+                id="media-restart" disabled>
+            ↻ Reiniciar
+        </button>
+
+    </div>
+
+    <p class="section-note"
+       id="media-feedback"
+       role="status"></p>
+
+</section></div><div class="hh20-two hh20-media-bottom"><section class="card section-card">
+    <h2>Pastas compartilhadas</h2>
+    <div id="media-roots" aria-live="polite"></div>
+    <div class="settings-actions">
+      <button type="button" id="media-share-downloads" class="settings-button" disabled>Compartilhar Downloads do Android</button>
+    </div>
+    <p class="section-note" id="media-downloads-status" role="status">Consultando compartilhamento de Downloads...</p>
+    <p class="section-note">Opcional: publica as mídias da pasta Download nativa na rede local. Inclui arquivos baixados por outros aplicativos. Para desativar, use Remover na lista de pastas; nenhum arquivo será excluído.</p>
+    <details class="inner-card"><summary>Adicionar compartilhamento</summary>
+      <form id="media-share-form"><div class="settings-form-grid media-form-grid">
+      <label>Armazenamento <select id="media-share-root" required></select></label>
+      <label>Pasta (caminho relativo) <input id="media-share-path" type="text" required maxlength="4096" placeholder="Ex.: Filmes/Viagens"></label>
+      <label>Tipo de mídia <select id="media-share-type"><option value="all">Todos</option><option value="V">Vídeos</option><option value="A">Músicas</option><option value="P">Imagens</option></select></label></div>
+      <button id="media-share-add" class="settings-button" type="submit">Adicionar</button></form>
+      <p class="section-note">Também é possível selecionar uma pasta na página Arquivos. A alteração pode interromper reproduções.</p>
+    </details>
+    <p id="media-share-feedback" class="section-note" role="status"></p>
+    <p class="section-note">As pastas Torrents são nativas e permanentes. O microSD só é publicado quando sua identidade está confirmada.</p>
+    <div class="torrent-action-toolbar">
+        <button type="button" id="media-rescan" class="settings-button">Atualizar biblioteca</button>
+        <button type="button" id="media-rebuild" class="settings-button">Reconstruir índice</button>
+    </div>
+    <p class="section-note">As ações reiniciam apenas o DLNA e podem interromper a reprodução. Reconstruir remove somente o índice e o cache do servidor, incluindo marcadores de reprodução.</p>
+    <p class="section-note">DLNA sem autenticação: mídias compartilhadas ficam acessíveis a dispositivos da rede local. Use uma rede confiável.</p>
+</section><section class="card section-card">
+
+    <h2>Dispositivos conhecidos</h2>
+
+    <p class="section-note">
+        Clientes identificados pelo MiniDLNA.
+        Conexões abertas não representam necessariamente
+        vídeos em reprodução.
+    </p>
+
+    <div class="media-list" id="media-client-list">
+        Carregando dispositivos...
+    </div>
+
+</section></div><pre id="media-diagnostics" hidden aria-hidden="true">--</pre>
+
+<footer class="page-footer">
+
+    Última atualização:
+    <span id="media-last-update">--</span>
+
+</footer>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script src="{{ url_for('static', filename='js/media-beta.js') }}?v=2001-r5">
+</script>
+
+
+
+{% endblock %}

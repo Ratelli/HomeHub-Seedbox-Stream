@@ -1,0 +1,91 @@
+# Componentes nativos: registro de preparação
+
+Este documento registra a proveniência e o procedimento conhecido. Não certifica que a compilação limpa seja reproduzível. O pacote candidato de fontes nativos e as receitas completas devem acompanhar a distribuição após a revisão.
+
+## Identificação
+
+| Componente | Referência |
+| --- | --- |
+| Transmission | 4.1.5, commit `004527f8d1e96dd853a041fa56a88f699201ed79` |
+| MiniDLNA/ReadyMedia | tag `v1_3_3`, commit `1a9b32ee7a1c89e54e9f148199b73f9b33ad45ba` |
+| Libid3tag | 0.16.4, commit `fff52d4e27a6f8e3a714bd304e4258d9e1b0dad8` |
+| vcpkg | commit `085a2c3559229d0f0828d8eabc5d8acecefef2ba` |
+| NDK | r30; versão detalhada preservada nos registros do pacote |
+
+O `configure.ac` do MiniDLNA declara 1.1.3 embora a base Git seja a tag `v1_3_3`. Os quatro arquivos modificados são `icons.c`, `libav.h`, `scanner.c` e `upnpsoap.c`. O pacote candidato contém os fontes modificados e o patch. Não reaplique um patch sobre uma árvore que já contém as alterações.
+
+## Transmission: registro do build bem-sucedido
+
+Ambiente WSL/Linux, CMake/Ninja, NDK Android e vcpkg na versão indicada. O triplet `arm64-android` e os commits dos submódulos estão no pacote nativo. As dependências instaladas foram CURL 8.23.0 (OpenSSL), OpenSSL 3.5.10 e Zlib 1.4. O patch local carrega Zlib estática antes de CURL.
+
+A configuração abaixo descreve o comando utilizado, assumindo a árvore de desenvolvimento preparada e as dependências já compiladas. O caminho de exemplo é relativo ao diretório de trabalho.
+
+```bash
+export VCPKG_ROOT="$PWD/vcpkg"
+export ANDROID_NDK_HOME="$PWD/android-ndk-r30"
+export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+ROOT="$PWD"
+DEPS="$ROOT/vcpkg/installed/arm64-android"
+BUILD="$ROOT/build-transmission-4.1.5-arm64"
+cmake -S "$ROOT/transmission-4.1.5" -B "$BUILD" -G Ninja \
+ -DCMAKE_BUILD_TYPE=Release \
+ -DCMAKE_TOOLCHAIN_FILE="$ROOT/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+ -DVCPKG_TARGET_TRIPLET=arm64-android \
+ -DVCPKG_OVERLAY_TRIPLETS="$ROOT/triplets" \
+ -DVCPKG_TARGET_ANDROID=ON -DVCPKG_MANIFEST_MODE=OFF \
+ -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static \
+ -DZLIB_ROOT="$DEPS" -DZLIB_USE_STATIC_LIBS=ON -DCURL_USE_STATIC_LIBS=ON \
+ -DOPENSSL_ROOT_DIR="$DEPS" -DOPENSSL_USE_STATIC_LIBS=ON \
+ -DTHREADS_HAVE_PTHREAD_ARG=TRUE \
+ -DENABLE_DAEMON=ON -DENABLE_CLI=OFF -DENABLE_GTK=OFF -DENABLE_QT=OFF \
+ -DENABLE_MAC=OFF -DENABLE_UTILS=OFF -DENABLE_TESTS=OFF -DENABLE_NLS=OFF \
+ -DENABLE_UTP=ON -DENABLE_WERROR=OFF -DWITH_CRYPTO=openssl \
+ -DWITH_INOTIFY=ON -DWITH_KQUEUE=OFF -DWITH_SYSTEMD=OFF \
+ -DUSE_SYSTEM_B64=OFF -DUSE_SYSTEM_DEFLATE=OFF -DUSE_SYSTEM_DHT=OFF \
+ -DUSE_SYSTEM_EVENT2=OFF -DUSE_SYSTEM_MINIUPNPC=OFF -DUSE_SYSTEM_NATPMP=OFF \
+ -DUSE_SYSTEM_PSL=OFF -DUSE_SYSTEM_UTP=OFF
+cmake --build "$BUILD" --target transmission-daemon --parallel 2
+```
+
+No build de referência, a configuração aninhada da Libevent falhou ao detectar pthread. Após confirmar a compilação e vinculação de uma pequena aplicação pthread para Android 29, a seguinte correção foi aplicada à árvore de build existente, sem desabilitar threads:
+
+```bash
+cmake -S "$ROOT/transmission-4.1.5/third-party/libevent" \
+ -B "$BUILD/third-party/libevent.bld/src/event-build" \
+ -DCMAKE_HAVE_LIBC_PTHREAD:INTERNAL=1 \
+ -DTHREADS_HAVE_PTHREAD_ARG:BOOL=FALSE \
+ -DEVENT__DISABLE_THREAD_SUPPORT:BOOL=OFF
+cmake --build "$BUILD" --target transmission-daemon --parallel 2
+```
+
+O executável foi preparado com `llvm-strip --strip-all -o destino origem`. Seu SHA256 é `40cdcf6b3cdf6b7f13ffe8d70dc453452a1d741a5f77058adfed8984251e0354`; executou `--version` no Redmi Note 8. O hash identifica a compilação distribuída, não é garantia de que uma nova compilação produzirá bytes idênticos.
+
+## MiniDLNA: registro do build de referência
+
+Compilador `aarch64-linux-android29-clang`; `CFLAGS=-O2 -fPIE`; linker `-pie -Wl,-z,max-page-size=16384`. O configure foi executado com:
+
+```bash
+./configure --build=x86_64-pc-linux-gnu --host=aarch64-linux-android \
+ --disable-static --disable-nls --with-os-name=Android --with-os-version=10 \
+ --with-log-path=/data/local/tmp/homehub-media \
+ --with-db-path=/data/local/tmp/homehub-media
+```
+
+As opções restantes e os diretórios das bibliotecas estáticas estão registrados em `compilacao/minidlna-flags.txt` no pacote de fontes. O FFmpeg 9.1 foi configurado com `CONFIG_GPL=0`, `CONFIG_NONFREE=0`, `CONFIG_VERSION3=0`. A configuração detalhada foi preservada. O binário personalizado corresponde ao SHA256 `073b39425e6c3689ac76e28832692ff0f8859ace9f6d825702bd1c964c91ba2d`.
+
+## Pendências antes da redistribuição
+
+- Completar e conferir receitas de obtenção, compilação e instalação das dependências, incluindo Libid3tag, FFmpeg e MiniDLNA; recuperar as instruções reais de aplicação dos patches.
+- Confirmar a lista efetiva de bibliotecas vinculadas e preservar os materiais para recompilação ou revinculação conforme as licenças aplicáveis.
+- Conferir a correspondência dos fontes e avisos de direitos autorais com os binários distribuídos. O backup privado contém artefatos e configurações adicionais.
+- Conferir o inventário final de dependências do APK, incluindo bibliotecas Python, Android e JavaScript.
+
+A geração do pacote de 114 MB e seu SHA256 não substitui essas verificações.
+
+## Complemento da revisão R7
+
+Foram recuperados `ffmpeg-config.mak`, `config.status` e Makefile do MiniDLNA, caches CMake do Transmission, Libevent e Libid3tag e receitas vcpkg. Os registros têm caminhos locais substituídos por `${HOMEHUB_NATIVE_ROOT}`; não são scripts prontos para executar diretamente.
+
+O pacote `HomeHub-MiniDLNA-Relink-0.1.0-beta.tar.gz` contém 31 objetos, 11 bibliotecas estáticas e `revincular.sh`. Em WSL/Linux x86_64, após extrair o pacote, execute `sha256sum -c SHA256-MATERIAIS.txt`, defina `ANDROID_NDK_HOME` apontando para NDK r30 (30.0.16248370) e execute `bash revincular.sh`. O teste produziu um ELF AArch64 PIE com as mesmas dependências dinâmicas e layout das seções executáveis do binário homologado. O SHA256 permaneceu diferente após strip; não se afirma reprodução byte a byte ou equivalência funcional. O binário oficial não foi substituído.
+
+Fontes e receitas do runtime auxiliar também foram preservados. Antes da redistribuição, conferir correspondência com os binários, instruções completas de build/instalação, avisos de alteração nos fontes GPL e licenças restantes. Não publicar os backups privados integrais.

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1">
+
+    <title>Login | HomeHub</title>
+
+    
+
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: #0b1120;
+            color: #f1f5f9;
+            font-family: Arial, sans-serif;
+        }
+
+        .login-container {
+            width: 100%;
+            max-width: 400px;
+        }
+
+        .login-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 32px;
+        }
+
+        .login-brand {
+            text-align: center;
+            margin-bottom: 28px;
+        }
+
+        .login-brand h1 {
+            font-size: 28px;
+            margin: 0 0 8px;
+        }
+
+        .login-brand p {
+            color: #94a3b8;
+            margin: 0;
+        }
+
+        .login-card h2 {
+            font-size: 18px;
+            margin-bottom: 24px;
+            text-align: center;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        input {
+            width: 100%;
+            padding: 14px;
+            margin-bottom: 20px;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            background: #0b1120;
+            color: #f1f5f9;
+            font-size: 16px;
+        }
+
+        input:focus {
+            outline: 2px solid #60a5fa;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            border: 0;
+            border-radius: 8px;
+            background: #2563eb;
+            color: white;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        .login-error {
+            background: #450a0a;
+            border: 1px solid #ef4444;
+            border-radius: 8px;
+            padding: 12px;
+            margin-bottom: 20px;
+            color: #fca5a5;
+            font-size: 14px;
+        }
+
+        .login-note {
+            margin-top: 24px;
+            text-align: center;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+
+        .login-footer {
+            text-align: center;
+            color: #94a3b8;
+            font-size: 12px;
+            margin-top: 24px;
+        }
+
+    
+        .remember-user {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 24px;
+            color: #94a3b8;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        .remember-user input {
+            width: 17px;
+            height: 17px;
+            margin: 0;
+            flex-shrink: 0;
+            accent-color: #2563eb;
+            cursor: pointer;
+        }
+
+    
+        .homehub-login-icon {
+            display: block;
+            width: 104px;
+            height: 104px;
+            object-fit: contain;
+            border-radius: 20px;
+            margin: 0 auto 16px;
+        }
+
+</style>
+
+    <link rel="icon" type="image/png" href="/static/img/homehub-favicon.png?v=3">
+</head>
+
+<body>
+
+    <main class="login-container">
+
+        <section class="login-card">
+
+            <header class="login-brand">
+
+                <img class="homehub-login-icon"
+                     src="{{ url_for('static', filename='img/homehub-icon.png', v=3) }}"
+                     alt="HomeHub">
+
+                <h1>HomeHub</h1>
+
+                <p>Seedbox &amp; Stream</p>
+
+            </header>
+
+            <h2>Acesso administrativo - Beta</h2>
+
+            {% if error %}
+
+                <div class="login-error" role="alert">
+
+                    {{ error }}
+
+                </div>
+
+            {% endif %}
+
+            {% set remembered_username = request.cookies.get(
+                "homehub_beta_remember_username", ""
+            ) %}
+
+            {% set remember_checked = (
+                request.form.get("remember_username") == "1"
+                if request.method == "POST"
+                else remembered_username != ""
+            ) %}
+
+            <form method="POST"
+                  action="{{ url_for('auth.login') }}">
+
+                <input type="hidden"
+                       name="csrf_token"
+                       value="{{ csrf_token() }}">
+
+                <label for="username">Usuário</label>
+
+                <input type="text"
+                       id="username"
+                       name="username"
+                       value="{{ request.form.get('username', remembered_username) }}"
+                       placeholder="Informe seu usuário"
+                       autocomplete="username"
+                       maxlength="32"
+                       required>
+
+                <label for="password">Senha</label>
+
+                <input type="password"
+                       id="password"
+                       name="password"
+                       placeholder="Informe sua senha"
+                       autocomplete="current-password"
+                       maxlength="128"
+                       required>
+
+                <label class="remember-user">
+
+                    <input type="checkbox"
+                           id="remember-username"
+                           name="remember_username"
+                           value="1"{% if remember_checked %} checked{% endif %}>
+
+                    Lembrar usuário neste dispositivo
+
+                </label>
+
+                <button type="submit">
+
+                    Entrar
+
+                </button>
+
+            </form>
+
+            <p class="login-note">
+
+                Acesso pela rede local
+
+            </p>
+
+        </section>
+
+        <footer class="login-footer">
+
+            HomeHub: Seedbox &amp; Stream
+
+        </footer>
+
+    </main>
+
+</body>
+
+</html>

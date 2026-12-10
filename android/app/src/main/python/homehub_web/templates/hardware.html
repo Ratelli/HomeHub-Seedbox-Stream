@@ -1,0 +1,258 @@
+
+{% extends "base.html" %}
+
+{% block title %}
+Hardware - HomeHub: Seedbox &amp; Stream
+{% endblock %}
+
+{% block content %}
+
+<header class="page-header">
+
+    <div>
+        <h1>Hardware</h1>
+        <p>Informações detalhadas do dispositivo</p>
+    </div>
+
+    <span class="status-badge" id="hardware-status">
+        Aguardando conexão
+    </span>
+
+</header>
+
+<div class="hh20-three hh20-hardware-top"><section class="card section-card hh20-device">
+
+    <h2>Informações do dispositivo</h2>
+
+    <div class="details-grid">
+
+        <div class="detail-item">
+            <span>Fabricante</span>
+            <strong id="hw-manufacturer">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Marca</span>
+            <strong id="hw-brand">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Modelo</span>
+            <strong id="hw-model">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Versão do Android</span>
+            <strong id="hw-android">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Android SDK</span>
+            <strong id="hw-sdk">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Arquitetura</span>
+            <strong id="hw-architecture">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Kernel Linux</span>
+            <strong id="hw-kernel">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Tempo de funcionamento</span>
+            <strong id="hw-uptime">--</strong>
+        </div>
+
+    </div>
+
+</section><section class="card section-card">
+
+    <h2>Processador</h2>
+
+    <div class="metrics-grid">
+
+        <div class="inner-card">
+            <h3>Núcleos totais</h3>
+            <div class="metric-value" id="hw-cpu-total">--</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Núcleos online</h3>
+            <div class="metric-value text-green"
+                 id="hw-cpu-online">--</div>
+        </div>
+
+        <div class="inner-card" hidden>
+            <h3>Disponíveis ao processo</h3>
+            <div class="metric-value"
+                 id="hw-cpu-available">--</div>
+        </div>
+
+        <div class="inner-card" hidden>
+            <h3>Utilização global</h3>
+            <div class="metric-value"
+                 id="hw-cpu-usage">--</div>
+        </div>
+
+    </div>
+
+    <div class="cpu-grid" id="hw-cpu-cores"></div>
+
+    <p class="section-note">
+        As barras representam a frequência atual
+        em relação à frequência máxima de cada núcleo.
+    </p>
+
+</section><section class="card section-card">
+
+    <h2>Bateria e sensores</h2>
+
+    <div class="metrics-grid">
+
+        <div class="inner-card">
+            <h3>Nível da bateria</h3>
+            <div class="metric-value text-green"
+                 id="hw-battery-percent">--%</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Temperatura</h3>
+            <div class="metric-value"
+                 id="hw-temperature">--</div>
+        </div>
+
+        <div class="inner-card" hidden>
+            <h3>Tensão</h3>
+            <div class="metric-value"
+                 id="hw-voltage">--</div>
+        </div>
+
+        <div class="inner-card" hidden>
+            <h3>Corrente</h3>
+            <div class="metric-value"
+                 id="hw-current">--</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Carga restante</h3>
+            <div class="metric-value"
+                 id="hw-charge">--</div>
+        </div>
+
+        <div class="inner-card">
+            <h3>Condição da bateria</h3>
+            <div class="metric-value"
+                 id="hw-health">--</div>
+        </div>
+
+    </div>
+
+    <div class="details-grid">
+
+        <div class="detail-item">
+            <span>Tecnologia</span>
+            <strong id="hw-technology">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Carregamento</span>
+            <strong id="hw-charging">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Fonte de energia</span>
+            <strong id="hw-plugged">--</strong>
+        </div>
+
+        <div class="detail-item">
+            <span>Situação térmica</span>
+            <strong id="hw-thermal">--</strong>
+        </div>
+
+    </div>
+
+</section></div><div class="hh20-three hh20-disks"><article class="card">
+
+        <h2>Armazenamento interno</h2>
+
+        <div class="metric-value" id="hw-storage-percent">
+            --%
+        </div>
+
+        <div class="progress">
+            <div class="progress-fill green"
+                 id="hw-storage-bar"></div>
+        </div>
+
+        <div class="details-grid">
+
+            <div class="detail-item">
+                <span>Total</span>
+                <strong id="hw-storage-total">--</strong>
+            </div>
+
+            <div class="detail-item">
+                <span>Utilizado</span>
+                <strong id="hw-storage-used">--</strong>
+            </div>
+
+            <div class="detail-item">
+                <span>Disponível</span>
+                <strong id="hw-storage-free">--</strong>
+            </div>
+
+        </div>
+
+    </article><template id="hardware-external-storage"></template><article class="card">
+
+        <h2>Memória RAM</h2>
+
+        <div class="metric-value" id="hw-memory-percent">
+            --%
+        </div>
+
+        <div class="progress">
+            <div class="progress-fill"
+                 id="hw-memory-bar"></div>
+        </div>
+
+        <div class="details-grid">
+
+            <div class="detail-item">
+                <span>Total</span>
+                <strong id="hw-memory-total">--</strong>
+            </div>
+
+            <div class="detail-item">
+                <span>Utilizada</span>
+                <strong id="hw-memory-used">--</strong>
+            </div>
+
+            <div class="detail-item">
+                <span>Disponível</span>
+                <strong id="hw-memory-free">--</strong>
+            </div>
+
+        </div>
+
+    </article></div>
+
+<footer class="page-footer">
+
+    Última atualização:
+    <span id="hw-last-update">--</span>
+
+</footer>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script src="{{ url_for('static', filename='js/hardware.js') }}?v=2000">
+</script>
+
+{% endblock %}
+
