@@ -9,6 +9,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import com.chaquo.python.Python
@@ -30,6 +32,9 @@ class HomeHubService : Service() {
 
         private const val CHANNEL = "homehub_server"
         private const val NOTIFICATION_ID = 18080
+        private const val KEY_WANTED = "server_run_requested"
+        private const val KEY_RECOVERY = "server_recovery_pending"
+        private const val RECOVERY_STABLE_MS = 60_000L
 
         private val executor = Executors.newSingleThreadExecutor()
         private var generation = 0
@@ -52,6 +57,52 @@ class HomeHubService : Service() {
     private var destroyed = false
     private var instanceGeneration = 0
     private var terminal: Pair<Phase, String>? = null
+    private var operationSerial = 0
+    private val recoveryHandler = Handler(Looper.getMainLooper())
+
+    private fun runPreferences() = getSharedPreferences("homehub_settings", MODE_PRIVATE)
+
+    private fun persistRunState(wanted: Boolean, recovering: Boolean): Boolean {
+        val ok = runPreferences().edit()
+            .putBoolean(KEY_WANTED, wanted)
+            .putBoolean(KEY_RECOVERY, recovering)
+            .commit()
+        if (!ok) Log.e("HomeHubService", "Could not persist server run state")
+        return ok
+    }
+
+    private fun restartMode(): Int =
+        if (foreground && terminal == null && phase != Phase.STOPPING &&
+            runPreferences().getBoolean(KEY_WANTED, false)) START_STICKY
+        else START_NOT_STICKY
+
+    @Suppress("DEPRECATION")
+    private fun recoveryReady(): Boolean {
+        if (!runPreferences().getBoolean("storage_setup_completed", false) ||
+            !java.io.File(filesDir, "homehub-beta/auth.json").isFile) return false
+        return if (Build.VERSION.SDK_INT >= 30) {
+            android.os.Environment.isExternalStorageManager()
+        } else {
+            android.os.Environment.isExternalStorageLegacy() &&
+                checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun scheduleRecoveryReset() {
+        recoveryHandler.removeCallbacksAndMessages(null)
+        if (!runPreferences().getBoolean(KEY_RECOVERY, false)) return
+        recoveryHandler.postDelayed({
+            if (!destroyed && generation == instanceGeneration &&
+                phase == Phase.RUNNING && runPreferences().getBoolean(KEY_WANTED, false)) {
+                if (persistRunState(true, false)) {
+                    Log.i("HomeHubService", "Recovery stability window completed")
+                }
+            }
+        }, RECOVERY_STABLE_MS)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -156,16 +207,31 @@ class HomeHubService : Service() {
         startId: Int
     ): Int {
 
-        val action = intent?.action
+        val recovering = intent == null
+        if (recovering) {
+            if (foreground) return restartMode()
+            val prefs = runPreferences()
+            if (!prefs.getBoolean(KEY_WANTED, false)) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            if (prefs.getBoolean(KEY_RECOVERY, false) || !recoveryReady()) {
+                finishService(Phase.ERROR, "Recuperação automática interrompida. Inicie o servidor manualmente.")
+                Log.w("HomeHubService", "Automatic recovery refused: pending attempt or setup incomplete")
+                return START_NOT_STICKY
+            }
+        }
+
+        val action = if (recovering) ACTION_START else intent?.action
 
         when (action) {
 
             ACTION_START -> {
-                if (foreground) return START_NOT_STICKY
+                if (foreground) return restartMode()
 
                 publish(
                     Phase.STARTING,
-                    "Inicializando servidor..."
+                    if (recovering) "Recuperando servidor..." else "Inicializando servidor..."
                 )
 
                 try {
@@ -182,8 +248,10 @@ class HomeHubService : Service() {
                     )
 
                     foreground = true
+                    check(persistRunState(true, recovering)) { "Could not persist server run state" }
+                    if (recovering) Log.i("HomeHubService", "Automatic recovery requested by Android")
                     acquireLock()
-                    runOperation(ACTION_START)
+                    runOperation(ACTION_START, recovering)
 
                 } catch (error: Throwable) {
                     finishService(
@@ -195,19 +263,23 @@ class HomeHubService : Service() {
 
             ACTION_STOP, ACTION_RESTART -> {
 
-                if (!foreground) {
-                    terminal = Phase.STOPPED to "Servidor parado"
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
-
-                if (phase != Phase.RUNNING) {
-                    return START_NOT_STICKY
-                }
-
                 if (action == ACTION_STOP) {
+                    persistRunState(false, false)
+                    recoveryHandler.removeCallbacksAndMessages(null)
+                    if (!foreground) {
+                        terminal = Phase.STOPPED to "Servidor parado"
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                    if (terminal != null || phase == Phase.STOPPING) return START_NOT_STICKY
                     publish(Phase.STOPPING, "Encerrando servidor...")
                 } else {
+                    if (!foreground) {
+                        terminal = Phase.STOPPED to "Servidor parado"
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                    if (terminal != null || phase != Phase.RUNNING) return restartMode()
                     publish(Phase.RESTARTING, "Reiniciando servidor...")
                 }
 
@@ -220,18 +292,20 @@ class HomeHubService : Service() {
             }
         }
 
-        return START_NOT_STICKY
+        return restartMode()
     }
 
-    private fun startPython(): String {
+    private fun startPython(recovering: Boolean): String {
 
-        if (!Python.isStarted()) {
-            Python.start(AndroidPlatform(applicationContext))
+        synchronized(Python::class.java) {
+            if (!Python.isStarted()) {
+                Python.start(AndroidPlatform(applicationContext))
+            }
         }
 
         val result = Python.getInstance()
             .getModule("homehub_probe")
-            .callAttr("health_check", applicationContext)
+            .callAttr("health_check", applicationContext, recovering)
             .toString()
 
         return JSONObject(result).toString(4)
@@ -245,8 +319,10 @@ class HomeHubService : Service() {
         }
     }
 
-    private fun runOperation(action: String) {
+    private fun runOperation(action: String, recovering: Boolean = false) {
 
+        val operation = ++operationSerial
+        recoveryHandler.removeCallbacksAndMessages(null)
         executor.execute {
 
             var result = ""
@@ -258,7 +334,7 @@ class HomeHubService : Service() {
                 }
 
                 if (action != ACTION_STOP) {
-                    result = startPython()
+                    result = startPython(recovering)
                 }
 
             } catch (error: Throwable) {
@@ -275,7 +351,8 @@ class HomeHubService : Service() {
 
             mainExecutor.execute {
 
-                if (!destroyed && generation == instanceGeneration) {
+                if (!destroyed && generation == instanceGeneration &&
+                    operation == operationSerial) {
 
                     when {
                         failure != null -> finishService(
@@ -297,6 +374,7 @@ class HomeHubService : Service() {
                             updateNotification(
                                 "Servidor ativo - Porta 18080"
                             )
+                            scheduleRecoveryReset()
                         }
                     }
                 }
@@ -307,6 +385,8 @@ class HomeHubService : Service() {
     private fun finishService(next: Phase, message: String) {
 
         terminal = next to message
+        recoveryHandler.removeCallbacksAndMessages(null)
+        persistRunState(false, false)
 
         try {
             releaseLock()
@@ -321,6 +401,7 @@ class HomeHubService : Service() {
     override fun onDestroy() {
 
         destroyed = true
+        recoveryHandler.removeCallbacksAndMessages(null)
 
         if (foreground) {
             stopForeground(STOP_FOREGROUND_REMOVE)

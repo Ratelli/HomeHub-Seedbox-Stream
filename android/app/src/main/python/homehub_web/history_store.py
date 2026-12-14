@@ -342,86 +342,62 @@ def get_history_status(db_path=HISTORY_DB_PATH):
     }
 
 
-def get_history(
-    period="1h",
-    db_path=HISTORY_DB_PATH
-):
-
-    periods = get_history_periods(load_settings(db_path))
-
+def get_history(period="1h", db_path=HISTORY_DB_PATH):
+    settings = load_settings(db_path)
+    periods = get_history_periods(settings)
     if period not in periods:
-
         raise InvalidHistoryPeriod(list(periods))
-
     duration, resolution = periods[period]
-
+    interval = settings["history_interval_seconds"]
     now = int(time.time())
-
     start = now - duration
-
-    aggregations = []
-
-    for field in CHART_METRICS:
-
-        aggregations.extend([
-            f"AVG({field}) AS {field}",
-            f"MIN({field}) AS {field}_min",
-            f"MAX({field}) AS {field}_max"
-        ])
-
-    columns = ",\n".join(aggregations)
-
+    raw = period in ("5m", "15m", "30m", "1h")
+    # Current cadence is a heuristic for gaps; old rows have no cadence metadata.
+    gap_threshold = interval + max(2, interval // 2)
+    if not raw:
+        gap_threshold = max(resolution, gap_threshold)
     with closing(get_connection(db_path)) as connection:
-
-        rows = connection.execute(
-            f"""
-            SELECT
-
-                (recorded_at - ?) / ? AS bucket,
-
-                COUNT(*) AS sample_count,
-
-                {columns}
-
-            FROM metrics
-
-            WHERE recorded_at >= ?
-              AND recorded_at <= ?
-
-            GROUP BY bucket
-
-            ORDER BY bucket ASC
-            """,
-            (start, resolution, start, now)
-        ).fetchall()
-
+        if raw:
+            columns = ", ".join(CHART_METRICS)
+            rows = connection.execute(f"""
+                SELECT recorded_at, {columns} FROM metrics
+                WHERE recorded_at >= ? AND recorded_at <= ?
+                ORDER BY recorded_at, id
+            """, (start, now)).fetchall()
+        else:
+            columns = ", ".join(
+                f"AVG({field}) AS {field}, MIN({field}) AS {field}_min, "
+                f"MAX({field}) AS {field}_max" for field in CHART_METRICS
+            )
+            rows = connection.execute(f"""
+                SELECT recorded_at / ? AS bucket, COUNT(*) AS sample_count,
+                       MIN(recorded_at) AS first_sample_at,
+                       MAX(recorded_at) AS last_sample_at, {columns}
+                FROM metrics WHERE recorded_at >= ? AND recorded_at <= ?
+                GROUP BY bucket ORDER BY bucket
+            """, (resolution, start, now)).fetchall()
     points = []
-
-    total_samples = 0
-
     for row in rows:
-
         point = dict(row)
-
-        bucket = point.pop("bucket")
-
-        point["timestamp"] = (
-            start + bucket * resolution
-        )
-
-        total_samples += point["sample_count"]
-
+        if raw:
+            timestamp = point.pop("recorded_at")
+            point.update(timestamp=timestamp, sample_count=1,
+                         first_sample_at=timestamp, last_sample_at=timestamp)
+            for field in CHART_METRICS:
+                point[field + "_min"] = point[field + "_max"] = point[field]
+        else:
+            bucket_start = point.pop("bucket") * resolution
+            point["bucket_start"] = bucket_start
+            # Clip the partial first bucket to its first real sample.
+            point["timestamp"] = (point["first_sample_at"] if bucket_start < start
+                                  else bucket_start)
         points.append(point)
-
     return {
-        "available": True,
-        "period": period,
-        "duration_seconds": duration,
-        "resolution_seconds": resolution,
-        "start": start,
-        "end": now,
-        "total_samples": total_samples,
-        "point_count": len(points),
-        "points": points
+        "available": True, "period": period, "duration_seconds": duration,
+        "resolution_seconds": resolution, "interval_seconds": interval,
+        "mode": "raw" if raw else "aggregate",
+        "gap_threshold_seconds": gap_threshold,
+        "start": start, "end": now,
+        "total_samples": sum(p["sample_count"] for p in points),
+        "point_count": len(points), "points": points,
     }
-

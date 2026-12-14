@@ -2,7 +2,7 @@
 
 Transforme um dispositivo Android em um servidor doméstico de torrents, arquivos e mídia, administrado pelo navegador na rede local.
 
-**Versão:** 0.1.0-beta (R7, versionCode 52). Homologação funcional local no Redmi Note 8 concluída em 10/12/2026. A distribuição externa depende da revisão dos materiais de licença e fontes correspondentes.
+**Versão:** 0.1.1-beta (Beta 1.1, versionCode 55). APK RC3 aprovado para publicação em 14/12/2026, após homologação funcional local no Redmi Note 8 (Android 10, ARM64). O mesmo binário foi promovido, sem recompilação.
 
 ## Recursos
 
@@ -24,7 +24,7 @@ O aplicativo é independente do Termux. A compatibilidade com todos os modelos A
 
 ## Instalação e uso
 
-Consulte o [manual de instalação e uso](docs/instalacao-e-uso.md). Após a revisão para publicação, o APK assinado e os materiais de licença e fontes correspondentes serão disponibilizados juntos na página de versões do repositório. Não instale arquivos de origem desconhecida.
+Consulte o [manual de instalação e uso](docs/instalacao-e-uso.md). Consulte a [página de releases](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases) para verificar a disponibilidade do APK assinado e dos materiais de licença e fontes correspondentes. Não instale arquivos de origem desconhecida.
 
 O painel usa HTTP na rede local (porta padrão 18080). Não encaminhe essa porta para a internet nem use o painel em uma rede pública ou não confiável. Use torrents e mídia que você tem direito de compartilhar.
 
@@ -40,6 +40,12 @@ Os canais oficiais de contato e doação estão disponíveis na página de conta
 
 Mantenha cópias independentes dos arquivos importantes. A versão Beta pode conter falhas. O HomeHub não substitui um sistema de backup.
 
-## Distribuicao 0.1.0-beta
+## Distribuição 0.1.1-beta
 
-A [pagina de releases](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases) reunira o APK assinado, fontes nativos, materiais de revinculacao, avisos consolidados, fontes do runtime e SHA256SUMS.txt. A release permanece em preparacao ate a revisao de distribuicao ser encerrada.
+A distribuição deve reunir o APK assinado, fontes nativos correspondentes (incluindo o MiniDLNA corrigido), materiais de revinculação, avisos consolidados, fontes/receitas do runtime e `SHA256SUMS.txt`. Consulte a página de releases para conferir os arquivos disponíveis.
+
+A homologação local e suas limitações estão registradas em [Homologação da Beta 1.1](docs/homologacao-0.1.1-beta.md). A recuperação após encerramento inesperado pelo Android está implementada, mas não foi comprovada em aparelho real. Não se trata de uma garantia de disponibilidade ou auditoria completa de segurança.
+
+### Materiais da distribuição
+
+Na Release `v0.1.1-beta`, confira o APK e `SHA256SUMS.txt`, junto com `HomeHub-Fontes-Nativos-Revisados-0.1.1-beta.tar.gz`, `HomeHub-MiniDLNA-Relink-0.1.1-beta.tar.gz`, `HomeHub-Licencas-Distribuicao-0.1.1-beta.zip` e `HomeHub-Runtime-Fontes-Candidato.zip`. O pacote do runtime mantém a identificação de candidato da revisão anterior.

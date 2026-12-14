@@ -1,5 +1,22 @@
 # Histórico de versões
 
+## 0.1.1-beta — Beta 1.1 (14/12/2026)
+
+VersionCode 55. Promoção do mesmo APK RC3 assinado e homologado; Android 10+, ARM64.
+
+- BUG-001: agendamento da coleta de histórico por relógio monotônico, com proteção contra coleta em rajadas após atrasos.
+- BUG-002: orientações para reduzir interrupções causadas pelo gerenciamento de energia da MIUI; proteção depende do sistema e da configuração do usuário.
+- IMP-001: aviso persistente e confirmação manual do cadeado nos aplicativos recentes em aparelhos Xiaomi/Redmi/POCO.
+- IMP-002: tentativa limitada de recuperação de serviço pelo Android (`START_STICKY`), com verificação de permissões e serviços nativos. Parada voluntária respeitada. A recuperação após morte inesperada não foi comprovada.
+- BUG-003: adaptação da correção Debian de `select_fini`/`select_del` no MiniDLNA 1.3.3 (bugs #989828 e #1138586).
+- BUG-004: versão web obtida diretamente dos metadados Android.
+- BUG-005: amostras reais em períodos curtos e agrupamento fixo em períodos longos, com lacunas representadas por uma heurística de tempo.
+- BUG-006: ícone DLNA no VLC confirmado após revisão do cache do cliente; não exigiu alteração adicional no servidor.
+- BUG-007: leitura do upload limitada ao corpo HTTP validado e nova tentativa protegida de validação de descritor externo.
+- BUG-008: validação do diretório pai após remoção da quarentena e revisão assistida explícita para exclusões interrompidas de arquivos individuais com manifesto selado.
+
+Homologação local: 35h39m56s de execução contínua do serviço, três PIDs principais preservados, inicialização automática comprovada e 17.182 registros em uma janela de 24 horas (99,43% da meta nominal). A aprovação do responsável não exige o teste de morte inesperada nesta versão. Consulte [os resultados e as limitações](docs/homologacao-0.1.1-beta.md).
+
 ## 0.1.0-beta — R7 (10/12/2026)
 
 - Aplicativo Android independente do Termux; ARM64, Android 10 ou superior.

@@ -314,6 +314,24 @@ from homehub_web.filecore.services.uploads import (
 )
 
 
+class ContentLengthUploadStream:
+    """EOF at the validated HTTP body boundary; never read the next request."""
+    def __init__(self, source, length):
+        self.source = source
+        self.remaining = length
+
+    def read(self, size):
+        if size < 0:
+            raise ValueError("Leitura sem limite")
+        if self.remaining == 0:
+            return b""
+        chunk = self.source.read(min(size, self.remaining))
+        if len(chunk) > min(size, self.remaining):
+            raise ValueError("Corpo HTTP excede tamanho informado")
+        self.remaining -= len(chunk)
+        return chunk
+
+
 @files_bp.post("/upload")
 def receive_file():
 
@@ -365,6 +383,9 @@ def receive_file():
                 403
             )
 
+    if request.headers.get("Transfer-Encoding"):
+        return file_error("Transfer-Encoding nao suportado neste upload", 400)
+
     if request.content_length is None:
 
         return file_error(
@@ -406,7 +427,7 @@ def receive_file():
         request.max_content_length = expected_size
         result = upload_file(
             filename,
-            request.stream,
+            ContentLengthUploadStream(request.stream, expected_size),
             expected_size,
             relative_path=path,
             **options
@@ -2013,6 +2034,20 @@ def enrich_quarantine_inventory(overview):
             )
         )
 
+        # An interrupted single-file deletion can be reviewed, never auto-retried.
+        # The plan endpoint revalidates the sealed manifest and the live volume.
+        item["can_review_deletion"] = (
+            item["storage_available"]
+            and item.get("state") == "moved"
+            and item.get("kind") == "file"
+            and item["manifest_state"] == "sealed"
+            and item.get("deletion_interrupted") is True
+            and not item["residual_pending"]
+            and (
+                item["root_id"] == "files"
+                or EXTERNAL_QUARANTINE_ENABLED
+            )
+        )
         # A identidade persistente e de uso interno.
         item.pop("volume_identity", None)
 

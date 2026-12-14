@@ -24,4 +24,4 @@ A chave oficial de assinatura é privada, fica fora do repositório e não faz p
 
 ## Referência homologada
 
-0.1.0-beta, versionCode 52. Chaquopy 17.2.0 e runtime Python 3.14.8. O código e os binários do APK homologado são preservados no backup privado. A assinatura oficial não é necessária para compilações próprias; use uma chave própria. Testes de instalação limpa da R7 em outros aparelhos ainda não foram documentados.
+0.1.1-beta, versionCode 55 (RC3 promovido sem recompilação). Chaquopy 17.2.0 e runtime Python 3.14.8. O APK oficial homologado tem SHA256 `362118673a511bb1486f3b188af23ec75ea22eef2fc7b3768fa043dc199d87ce`. A assinatura oficial não é necessária para compilações próprias; use uma chave própria. Não se afirma que builds próprios reproduzam o mesmo hash. Instalação limpa em outros aparelhos ainda não foi homologada nesta versão.

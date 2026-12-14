@@ -130,12 +130,23 @@ class HistoryCollector:
                 with self.sampling_lock:
                     if not self.sampling_paused and not self.stop_event.is_set() and time.monotonic() >= self.next_sample:
                         try:
-                            self.interval = store.load_settings(self.db_path)["history_interval_seconds"]
-                            self.next_sample = time.monotonic() + self.interval
+                            interval = store.load_settings(self.db_path)["history_interval_seconds"]
+                            now = time.monotonic()
+                            if (self.next_sample <= 0 or interval != self.interval
+                                    or now >= self.next_sample + interval):
+                                self.next_sample = now + interval
+                            else:
+                                self.next_sample += interval
+                            self.interval = interval
                             metrics = collect_metrics()
                             if self.stop_event.is_set():
                                 break
+                            collected = time.monotonic()
                             store.save_metrics(metrics, self.db_path)
+                            finished = time.monotonic()
+                            if (finished >= self.next_sample
+                                    or self.next_sample < collected + self.interval * 0.8):
+                                self.next_sample = max(finished, collected + self.interval)
                             self.last_error = False
                         except Exception:
                             self.next_sample = time.monotonic() + 5

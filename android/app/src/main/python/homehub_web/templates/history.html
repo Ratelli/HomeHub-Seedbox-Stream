@@ -119,7 +119,7 @@ Histórico | HomeHub
 
 <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}"></script>
 
-<script src="{{ url_for('static', filename='js/history.js') }}?v=2000"></script>
+<script src="{{ url_for('static', filename='js/history.js') }}?v={{ config['APP_VERSION_CODE'] }}"></script>
 
 {% endblock %}
 

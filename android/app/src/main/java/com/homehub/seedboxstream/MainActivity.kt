@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingStorageStart = false
     private var guideDialog: AlertDialog? = null
     private var guideRefresh: (() -> Unit)? = null
+    private var miuiLockNotice: LinearLayout? = null
     private lateinit var bootSwitch: Switch
     private lateinit var storageStatus: TextView
     private lateinit var storageAuthorizeButton: Button
@@ -157,6 +158,13 @@ class MainActivity : AppCompatActivity() {
         val masterActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         master.addView(masterActions)
         for (button in listOf(startButton, stopButton, restartButton)) masterActions.addView(button, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(4) })
+        if (isMiuiDevice()) {
+            val notice = section(layout, "Proteção recomendada")
+            miuiLockNotice = notice
+            text(notice, "Ative o cadeado do HomeHub nos aplicativos recentes para reduzir o risco de interrupção do servidor.", 13f, Color.parseColor("#FBBF24"))
+            dialogButton(notice, "Como ativar e confirmar") { showGuide(false) }
+            refreshMiuiLockNotice()
+        }
         val access = section(layout, "Acessar Dashboard")
         val accessRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         access.addView(accessRow)
@@ -276,6 +284,14 @@ class MainActivity : AppCompatActivity() {
         it.equals(Build.MANUFACTURER, true) || it.equals(Build.BRAND, true)
     }
 
+    private fun miuiLockConfirmed(): Boolean =
+        homeSettings().getBoolean("miui_recents_lock_confirmed", false)
+
+    private fun refreshMiuiLockNotice() {
+        miuiLockNotice?.visibility =
+            if (isMiuiDevice() && !miuiLockConfirmed()) View.VISIBLE else View.GONE
+    }
+
     private fun batteryExempt(): Boolean = try {
         getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
     } catch (error: Exception) { false }
@@ -287,7 +303,8 @@ class MainActivity : AppCompatActivity() {
     private fun guideComplete(): Boolean = storageAuthorized() && notificationsAuthorized() && batteryExempt() &&
         homeSettings().getBoolean("boot_enabled", false) && (!isMiuiDevice() ||
             (homeSettings().getBoolean("miui_autostart_confirmed", false) &&
-             homeSettings().getBoolean("miui_battery_confirmed", false)))
+             homeSettings().getBoolean("miui_battery_confirmed", false) &&
+             miuiLockConfirmed()))
 
     private fun appDetailsIntent() = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:$packageName"))
@@ -385,6 +402,23 @@ class MainActivity : AppCompatActivity() {
                     homeSettings().edit().putBoolean("miui_battery_confirmed", !battery).apply()
                     guideRefresh?.invoke()
                 }
+                val lockCard = section(cards, "Cadeado nos aplicativos recentes")
+                text(lockCard, if (miuiLockConfirmed()) "Confirmado por você" else "Proteção recomendada", 12f,
+                    if (miuiLockConfirmed()) green else Color.parseColor("#FBBF24"), true)
+                text(lockCard, "Abra os aplicativos recentes, pressione o cartão do HomeHub e selecione o cadeado, se disponível. Em algumas versões, a opção fica em Segurança > Acelerar > Configurações. O caminho varia conforme a versão do sistema.", 13f, muted)
+                text(lockCard, "O Android não permite ao HomeHub verificar o cadeado. A confirmação é manual e pode ser desmarcada aqui.", 12f, muted)
+                val lockCheck = android.widget.CheckBox(this).apply {
+                    text = "Confirmo que ativei o cadeado."
+                    setTextColor(white)
+                    buttonTintList = android.content.res.ColorStateList.valueOf(blue)
+                    isChecked = miuiLockConfirmed()
+                    setOnCheckedChangeListener { _, checked ->
+                        homeSettings().edit().putBoolean("miui_recents_lock_confirmed", checked).apply()
+                        refreshMiuiLockNotice()
+                        guideRefresh?.invoke()
+                    }
+                }
+                lockCard.addView(lockCheck)
             }
         }
         guideRefresh = { refreshCards() }
@@ -409,6 +443,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshMiuiLockNotice()
         guideRefresh?.invoke()
     }
 

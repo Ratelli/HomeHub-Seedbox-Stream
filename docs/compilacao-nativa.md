@@ -12,7 +12,7 @@ Este documento registra a proveniência e o procedimento conhecido. Não certifi
 | vcpkg | commit `085a2c3559229d0f0828d8eabc5d8acecefef2ba` |
 | NDK | r30; versão detalhada preservada nos registros do pacote |
 
-O `configure.ac` do MiniDLNA declara 1.1.3 embora a base Git seja a tag `v1_3_3`. Os quatro arquivos modificados são `icons.c`, `libav.h`, `scanner.c` e `upnpsoap.c`. O pacote candidato contém os fontes modificados e o patch. Não reaplique um patch sobre uma árvore que já contém as alterações.
+O `configure.ac` do MiniDLNA declara 1.1.3 embora a base Git seja a tag `v1_3_3`. Na R7, os quatro arquivos modificados eram `icons.c`, `libav.h`, `scanner.c` e `upnpsoap.c`. Na Beta 1.1, acrescentou-se uma alteração em `select.c` (veja abaixo). O pacote candidato contém os fontes modificados e o patch. Não reaplique um patch sobre uma árvore que já contém as alterações.
 
 ## Transmission: registro do build bem-sucedido
 
@@ -71,7 +71,7 @@ Compilador `aarch64-linux-android29-clang`; `CFLAGS=-O2 -fPIE`; linker `-pie -Wl
  --with-db-path=/data/local/tmp/homehub-media
 ```
 
-As opções restantes e os diretórios das bibliotecas estáticas estão registrados em `compilacao/minidlna-flags.txt` no pacote de fontes. O FFmpeg 9.1 foi configurado com `CONFIG_GPL=0`, `CONFIG_NONFREE=0`, `CONFIG_VERSION3=0`. A configuração detalhada foi preservada. O binário personalizado corresponde ao SHA256 `073b39425e6c3689ac76e28832692ff0f8859ace9f6d825702bd1c964c91ba2d`.
+As opções restantes e os diretórios das bibliotecas estáticas estão registrados em `compilacao/minidlna-flags.txt` no pacote de fontes. O FFmpeg 9.1 foi configurado com `CONFIG_GPL=0`, `CONFIG_NONFREE=0`, `CONFIG_VERSION3=0`. A configuração detalhada foi preservada. O binário personalizado da R7 correspondia ao SHA256 `073b39425e6c3689ac76e28832692ff0f8859ace9f6d825702bd1c964c91ba2d`. Não é o binário da Beta 1.1.
 
 ## Pendências antes da redistribuição
 
@@ -93,3 +93,29 @@ Fontes e receitas do runtime auxiliar também foram preservados. Antes da redist
 ## Receita revisada
 
 Consulte `fontes/compilacao/RECONSTRUIR-ANDROID.md` no pacote nativo da release. A receita FFmpeg inclui `swresample` e `swscale` conforme a configuracao original. As flags de assembly tambem precisam corresponder aos registros preservados. O guia e uma reconstrucao documentada, sem validacao de build limpo.
+
+## MiniDLNA — alteração específica da Beta 1.1
+
+Em 12/12/2026, foi adaptado o patch Debian [20-select-del-after-fini.patch](https://sources.debian.org/patches/minidlna/1.3.3%2Bdfsg-2/20-select-del-after-fini.patch/), de Alexander GQ Gerasiov, relacionado aos bugs #989828 e #1138586. A alteração reinicializa `nevents` em `select_fini` e trata remoções após finalização ou repetidas em `select_del`.
+
+| Artefato | SHA256 de referência |
+| --- | --- |
+| `select.c` original | `357ed4e0d6930cea9d6b940659795d18321e5c987b7baaa7ac52ea0c0a098429` |
+| `select.c` corrigido (entrada usada no build) | `a731c5be5e4689b54f90788f83e8ba83ef0903ab57923ed852c9082163ae9e11` |
+| `select-beta11.o` | `9c9d66f645675bd39af68971b3acb8bd04fe8ca7dbf3e479d62125fc7b66932d` |
+| `libminidlna_daemon.so` da Beta 1.1 | `6843cc69bc7c0ce486a04bb28c7bc310bc76a31d2f493983b3442e040fe1faeb` |
+
+A compilação incremental utilizou o NDK r30, `aarch64-linux-android29-clang`, `-DHAVE_CONFIG_H`, `-D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 -O2 -fPIE`, os cabeçalhos da árvore original e das dependências. Somente o objeto de `select.c` foi substituído no comando de vinculação; os outros 30 objetos e bibliotecas estáticas permaneceram. O executável resultante foi preparado com strip, verificado como ELF AArch64 PIE com alinhamento de segmentos de 16 KiB e homologado no Redmi. A recompilação de controle reproduziu o binário de referência revinculado, não necessariamente o binário original publicado. O binário da Beta 1.1 não foi substituído após a homologação.
+
+Os pacotes de fontes e de revinculação da R7 **não correspondem sozinhos à Beta 1.1**. Devem ser atualizados com o fonte, patch, objeto e receitas desta alteração, preservando os demais materiais e as licenças originais. A compilação limpa completa não foi validada; não há certificação de reprodução byte a byte, nem de auditoria de todas as correções de segurança de terceiros.
+
+## Pacotes preparados para a distribuição 0.1.1-beta
+
+- `HomeHub-Fontes-Nativos-Revisados-0.1.1-beta.tar.gz`: `fontes/compilacao/BETA-1.1-MINIDLNA.md`, patches alternativos para o fonte publicado e para a entrada exata do build, e aviso de alteração datado.
+- SHA256 do `select.c` publicado (aviso no comentário, sem alteração de linhas de código): `273049ef72f9f3599787a435c544556d161b02516c17e46f4b230105202267f4`. A entrada exata do build continua `a731c5be5e4689b54f90788f83e8ba83ef0903ab57923ed852c9082163ae9e11`.
+- `HomeHub-MiniDLNA-Relink-0.1.1-beta.tar.gz`: objeto corrigido no caminho `objetos/select.o`, outros 30 objetos e 11 bibliotecas estáticas preservados; manifesto atualizado.
+- O teste de revinculacao produziu um binario byte a byte identico ao homologado. A compilação limpa integral continua não homologada.
+- `HomeHub-Licencas-Distribuicao-0.1.1-beta.zip`: avisos anteriores e complemento específico da Beta 1.1.
+- `HomeHub-Runtime-Fontes-Candidato.zip`: pacote anterior reutilizado. Assets do runtime comparados; em requirements-common.imy, 200 arquivos .pyc diferem exclusivamente no timestamp do cabeçalho PEP 552, com payload de bytecode idêntico, e 0 arquivos RECORD apresentam somente diferenças de serialização das mesmas linhas. Os demais conteúdos comparados são idênticos. Esta comparação não certifica a correspondência integral dos fontes do runtime.
+
+Os registros e hashes R7 acima continuam históricos. Confira os hashes dos arquivos de distribuição em `SHA256SUMS.txt`.

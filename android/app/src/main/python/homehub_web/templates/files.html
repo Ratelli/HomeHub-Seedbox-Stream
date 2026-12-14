@@ -802,7 +802,7 @@ Envios sequenciais, sem sobrescrever arquivos. Mantenha esta página aberta.
 <script src="{{ url_for('static', filename='js/copies.js') }}">
 </script>
 
-<script src="{{ url_for('static', filename='js/quarantine.js') }}">
+<script src="{{ url_for('static', filename='js/quarantine.js') }}?v={{ config['APP_VERSION_CODE'] }}">
 </script>
 
 {% endblock %}

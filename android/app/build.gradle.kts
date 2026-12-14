@@ -17,8 +17,8 @@ android {
         applicationId = "com.homehub.seedboxstream"
         minSdk = 29
         targetSdk = 36
-        versionCode = 52
-        versionName = "0.1.0-beta"
+        versionCode = 55
+        versionName = "0.1.1-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

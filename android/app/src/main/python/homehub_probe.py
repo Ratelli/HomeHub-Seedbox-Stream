@@ -5,6 +5,8 @@ import platform
 import sqlite3
 import threading
 import tempfile
+import fcntl
+import time
 
 from pathlib import Path
 from contextlib import closing
@@ -106,7 +108,45 @@ def health():
     })
 
 
-def start_server(android_context):
+def _wait_recovery_locks(android_context, timeout=5.0):
+    # Existing start routines reacquire their own locks before launch.
+    # Never unlink a lock or signal a PID from a previous process.
+    private = Path(str(android_context.getFilesDir().getAbsolutePath()))
+    deadline = time.monotonic() + timeout
+    while True:
+        held = []
+        busy = False
+        try:
+            for name in ("transmission", "media"):
+                path = private / "homehub-beta" / name / "process.lock"
+                try:
+                    fd = os.open(path, os.O_RDWR | os.O_NOFOLLOW)
+                except FileNotFoundError:
+                    continue
+                held.append(fd)
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    busy = True
+                    break
+        finally:
+            for fd in reversed(held):
+                os.close(fd)
+        if not busy:
+            return
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise RuntimeError("Recovery blocked: previous native process still holds a lock")
+        time.sleep(min(0.2, remaining))
+
+
+def _media_ready(result):
+    return (result.get("available") is True
+            and result.get("service", {}).get("status") == "running"
+            and result.get("diagnostics", {}).get("icons_verified") is True)
+
+
+def start_server(android_context, recovering=False):
     global _server, _thread, _collector
 
     with _lock:
@@ -128,7 +168,9 @@ def start_server(android_context):
             _server = _new_http_server(app)
             _server.prepare()
             _thread = threading.Thread(target=_server.serve, daemon=True, name="HomeHub-WSGI")
-            media_service.start_runtime(android_context)
+            media_result = media_service.start_runtime(android_context)
+            if recovering and not _media_ready(media_result):
+                raise RuntimeError("Recovery: DLNA readiness not confirmed")
             collector.start()
             _thread.start()
         except BaseException:
@@ -136,13 +178,18 @@ def start_server(android_context):
             raise
 
 
-def health_check(android_context):
+def health_check(android_context, recovering=False):
+    if recovering:
+        _wait_recovery_locks(android_context)
     sqlite_result = test_sqlite()
     native_result = check_native(android_context)
     if native_result.get("status") == "ok":
         native_result.update(native_service.start(android_context))
     try:
-        start_server(android_context)
+        if recovering and (native_result.get("daemon_started") is not True
+                           or native_result.get("status") != "ok"):
+            raise RuntimeError("Recovery: Transmission startup not confirmed")
+        start_server(android_context, recovering=recovering)
     except BaseException:
         try:
             media_service.stop_runtime()
@@ -150,9 +197,12 @@ def health_check(android_context):
             native_service.stop()
         raise
 
+    media_result = media_service.overview()
+    if recovering and not _media_ready(media_result):
+        raise RuntimeError("Recovery: DLNA no longer ready")
     return json.dumps({
         "native_transmission": native_result,
-        "native_media": media_service.overview(),
+        "native_media": media_result,
         "application": "HomeHub",
         "status": "ok",
         "python_version": platform.python_version(),

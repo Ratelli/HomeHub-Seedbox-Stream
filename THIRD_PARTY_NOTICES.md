@@ -5,7 +5,7 @@ A licença MIT do HomeHub abrange o código próprio, não substitui as licença
 | Componente | Versão / referência | Licença ou referência |
 | --- | --- | --- |
 | Transmission | 4.1.5 | GPLv2 ou GPLv3, com permissão adicional para OpenSSL |
-| MiniDLNA / ReadyMedia | base v1_3_3 | GPLv2 exclusivamente; consultar `COPYING` e cabeçalhos |
+| MiniDLNA / ReadyMedia | base v1_3_3, com alterações HomeHub e adaptação do patch Debian `20-select-del-after-fini.patch` | GPLv2 exclusivamente; consultar `COPYING` e cabeçalhos |
 | FFmpeg | 9.1 | LGPL 2.1 ou posterior, conforme a configuração sem GPL/nonfree/version3; consultar textos originais |
 | Libid3tag | 0.16.4 | Consultar `COPYING` e os avisos dos fontes |
 | CURL | 8.23.0 | Licença curl |
@@ -46,4 +46,14 @@ This software is based in part on the work of the Independent JPEG Group.
 
 ## Arquivos da distribuicao
 
-Os arquivos de fontes nativos, revinculacao, avisos consolidados e runtime acompanham a versao 0.1.0-beta na pagina Releases. Consulte o manifesto SHA256SUMS.txt. A compilacao limpa do guia nativo nao foi validada; a revinculacao experimental foi concluida.
+Os materiais da R7 (0.1.0-beta) constituem a referência anterior; não pressupor que os arquivos já estejam publicados. A distribuição 0.1.1-beta deve disponibilizar os fontes e materiais correspondentes ao MiniDLNA corrigido, juntamente com os demais componentes, na página Releases. Consulte `SHA256SUMS.txt`. O inventário não certifica suficiência jurídica ou reprodução byte a byte.
+
+## Alteração MiniDLNA na Beta 1.1
+
+Em 12/12/2026, o HomeHub adaptou a correção de `select_fini` e `select_del` do pacote Debian `minidlna 1.3.3+dfsg-2`, de Alexander GQ Gerasiov. Referência: [patch Debian 20-select-del-after-fini.patch](https://sources.debian.org/patches/minidlna/1.3.3%2Bdfsg-2/20-select-del-after-fini.patch/), bugs [#989828](https://bugs.debian.org/989828) e [#1138586](https://bugs.debian.org/1138586). Essa referência é para o patch específico, não para todas as alterações desse pacote Debian. As licenças e os avisos originais são preservados.
+
+O FFmpeg incorporado conserva sua licença LGPL aplicável à configuração utilizada. A distribuição dos fontes correspondentes e dos materiais de revinculação deve respeitar as licenças de cada componente; a licença MIT do código próprio não substitui esses termos.
+
+## Complemento da distribuição Beta 1.1
+
+O pacote `HomeHub-Licencas-Distribuicao-0.1.1-beta.zip` conserva os avisos R7 e acrescenta o aviso datado da alteração do MiniDLNA. Os pacotes `HomeHub-Fontes-Nativos-Revisados-0.1.1-beta.tar.gz` e `HomeHub-MiniDLNA-Relink-0.1.1-beta.tar.gz` incorporam os materiais atualizados. Consulte `SHA256SUMS.txt` na Release. Isso não constitui certificação jurídica ou auditoria integral.

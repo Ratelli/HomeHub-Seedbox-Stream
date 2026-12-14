@@ -322,68 +322,21 @@ function updateHistoryStatus(data) {
 
 function updateHistoryCharts(data) {
 
-    const pointsByTime = new Map(
-
-        data.points.map(point => [
-            point.timestamp,
-            point
-        ])
-
-    );
-
     for (const config of HISTORY_CHARTS) {
 
         const chart = historyCharts[config.id];
         if (!chart) continue;
 
-        const values = [];
-
+        const values = historySeries(data, config.field, config.divisor);
         let minimum = null;
-
         let maximum = null;
-
-        for (
-            let timestamp = data.start;
-            timestamp <= data.end;
-            timestamp += data.resolution_seconds
-        ) {
-
-            const point = pointsByTime.get(timestamp);
-
-            const average = point?.[config.field] ?? null;
-
-            const pointMin =
-                point?.[`${config.field}_min`] ?? null;
-
-            const pointMax =
-                point?.[`${config.field}_max`] ?? null;
-
-            values.push({
-
-                x: timestamp,
-
-                y: historyValue(average, config),
-
-                minimum: pointMin,
-
-                maximum: pointMax
-
-            });
-
-            if (pointMin !== null) {
-
-                minimum = minimum === null
-                    ? pointMin
-                    : Math.min(minimum, pointMin);
+        for (const point of values) {
+            if (Number.isFinite(point.minimum)) {
+                minimum = minimum === null ? point.minimum : Math.min(minimum, point.minimum);
             }
-
-            if (pointMax !== null) {
-
-                maximum = maximum === null
-                    ? pointMax
-                    : Math.max(maximum, pointMax);
+            if (Number.isFinite(point.maximum)) {
+                maximum = maximum === null ? point.maximum : Math.max(maximum, point.maximum);
             }
-
         }
 
         chart.data.datasets[0].data = values;
@@ -435,7 +388,8 @@ function updateHistoryCharts(data) {
 
         `${formatNumber(data.total_samples, 0)} registros | ` +
         `${formatNumber(data.point_count, 0)} pontos | ` +
-        `Resolução: ${data.resolution_seconds} s`
+        (data.mode === "raw" ? `Coleta: ${data.interval_seconds} s` :
+            `Resolução: ${data.resolution_seconds} s`)
 
     );
 

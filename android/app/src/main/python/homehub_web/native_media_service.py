@@ -22,7 +22,7 @@ from .media_status_beta import parse_media_status
 PORT = 18200
 NAME = 'HomeHub: Seedbox & Stream'
 INTERFACE = 'wlan0'
-EXPECTED_SHA256 = '073b39425e6c3689ac76e28832692ff0f8859ace9f6d825702bd1c964c91ba2d'
+EXPECTED_SHA256 = '6843cc69bc7c0ce486a04bb28c7bc310bc76a31d2f493983b3442e040fe1faeb'
 ICON_HASHES = {
     '/icons/sm.png':'b174abbd0ff9af51550e09b42e6502901b734f6872804d6372e93a2213b1788a',
     '/icons/lrg.png':'3b742ec6073f437e6341ce7194220cf5fe96164f5d71e5f724f002ae3df751cc',

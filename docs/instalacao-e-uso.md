@@ -18,7 +18,7 @@ O FAT32 não permite arquivos individuais maiores que 4.294.967.295 bytes. O esp
 
 ## Arquivos e quarentena
 
-Use o explorador para enviar, baixar e gerenciar arquivos nos diretórios autorizados. A quarentena permite recuperar itens elegíveis antes da expiração. A retenção padrão é de 7 dias; a exclusão definitiva ou expiração não substitui um backup. Antes de remover dados ou desinstalar, copie os arquivos importantes para outro local. Arquivos em diretórios específicos do aplicativo podem ser removidos durante a desinstalação.
+Use o explorador para enviar, baixar e gerenciar arquivos nos diretórios autorizados. A quarentena permite recuperar itens elegíveis antes da expiração. A retenção padrão é de 7 dias; a exclusão definitiva ou expiração não substitui um backup. A revisão de exclusão interrompida fica disponível para arquivos individuais elegíveis com manifesto selado. Confira o plano e confirme explicitamente se deseja prosseguir. Conflitos de identidade e diretórios parcialmente excluídos permanecem protegidos. Antes de remover dados ou desinstalar, copie os arquivos importantes para outro local. Arquivos em diretórios específicos do aplicativo podem ser removidos durante a desinstalação.
 
 Os Downloads do Android são somente leitura nesta Beta. Não é permitido enviar, mover, renomear, apagar ou colocar esses arquivos em quarentena pelo HomeHub.
 
@@ -28,11 +28,11 @@ Ative o servidor de mídia, configure os diretórios permitidos no painel e soli
 
 ## Monitoramento
 
-O painel exibe dados de hardware e histórico. A coleta pode ser configurada em 5, 10, 15, 30 ou 60 segundos; a retenção do histórico pode variar de 24 horas a 30 dias. Os padrões são 5 segundos e 48 horas. O histórico não substitui monitoramento externo de disponibilidade.
+O painel exibe dados de hardware e histórico. A coleta pode ser configurada em 5, 10, 15, 30 ou 60 segundos; a retenção do histórico pode variar de 24 horas a 30 dias. Os padrões são 5 segundos e 48 horas. Nos períodos de até uma hora, são exibidas amostras individuais; nos maiores, agrupamentos temporais fixos. As lacunas são estimadas pelo intervalo atual e pela resolução de exibição: mudanças de frequência e interrupções curtas podem afetar sua interpretação. O histórico não substitui monitoramento externo de disponibilidade.
 
 ## Execução prolongada
 
-Em alguns fabricantes, como Xiaomi/MIUI, é necessário permitir inicialização automática e retirar restrições de bateria para que os serviços permaneçam ativos. A opção de iniciar ao ligar depende dessas permissões do sistema. Mantenha o aparelho ventilado, use alimentação adequada e interrompa o uso se houver aquecimento anormal, bateria estufada ou danos.
+Em alguns fabricantes, como Xiaomi/MIUI, é necessário permitir inicialização automática e retirar restrições de bateria para que os serviços permaneçam ativos. Em Xiaomi/MIUI, ative também o cadeado do HomeHub nos aplicativos recentes, quando disponível. O aviso dentro do HomeHub usa confirmação manual e não detecta o cadeado real. A opção de iniciar ao ligar depende dessas permissões do sistema. A tentativa de recuperação após encerramento inesperado depende do Android e não foi homologada em aparelho real; não se espera que o serviço ignore uma parada voluntária ou uma parada forçada pelo usuário. Mantenha o aparelho ventilado, use alimentação adequada e interrompa o uso se houver aquecimento anormal, bateria estufada ou danos.
 
 ## Atualização e desinstalação
 

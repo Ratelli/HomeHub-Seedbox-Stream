@@ -106,6 +106,8 @@
     <script src="{{ url_for('static', filename='js/session.js') }}">
     </script>
 
+    <script src="{{ url_for('static', filename='js/history_series.js') }}?v={{ config['APP_VERSION_CODE'] }}"></script>
+
     {% block scripts %}
     {% endblock %}
 

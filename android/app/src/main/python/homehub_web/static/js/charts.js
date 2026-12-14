@@ -186,7 +186,6 @@ function initializeCharts() {
 function updateHistoryChart(
     chart,
     history,
-    pointsByTime,
     field,
     divisor = 1
 ) {
@@ -195,29 +194,7 @@ function updateHistoryChart(
         return;
     }
 
-    const values = [];
-
-    for (
-        let timestamp = history.start;
-        timestamp <= history.end;
-        timestamp += history.resolution_seconds
-    ) {
-
-        const point = pointsByTime.get(timestamp);
-
-        const value = point?.[field];
-
-        values.push({
-
-            x: timestamp,
-
-            y: Number.isFinite(value)
-                ? value / divisor
-                : null
-
-        });
-
-    }
+    const values = historySeries(history, field, divisor);
 
     chart.data.datasets[0].data = values;
 
@@ -232,33 +209,21 @@ function updateHistoryChart(
 
 function updateDashboardHistory(history) {
 
-    const pointsByTime = new Map(
-
-        history.points.map(point => [
-            point.timestamp,
-            point
-        ])
-
-    );
-
     updateHistoryChart(
         dashboardCharts.memory,
         history,
-        pointsByTime,
         "memory_used_percent"
     );
 
     updateHistoryChart(
         dashboardCharts.temperature,
         history,
-        pointsByTime,
         "battery_temperature"
     );
 
     updateHistoryChart(
         dashboardCharts.upload,
         history,
-        pointsByTime,
         "upload_bytes_per_second",
         1000000
     );
@@ -266,7 +231,6 @@ function updateDashboardHistory(history) {
     updateHistoryChart(
         dashboardCharts.download,
         history,
-        pointsByTime,
         "download_bytes_per_second",
         1000000
     );

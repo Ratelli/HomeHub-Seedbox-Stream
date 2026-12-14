@@ -422,6 +422,14 @@
                         );
                     }
 
+                    if (item.can_review_deletion === true) {
+                        actionButton(
+                            row,
+                            "Revisar exclusão interrompida",
+                            () => remove(item),
+                            false
+                        );
+                    } else {
                     actionButton(
                         row,
                         "Planejar exclusão",
@@ -434,6 +442,7 @@
                             && item.can_delete !== true
                         )
                     );
+                    }
                 }
 
             } catch (error) {
@@ -556,8 +565,19 @@
                         );
                     }
 
+                    const reviewText = {
+                        intact: "Arquivo confirmado pelo manifesto. A exclusão permanente será tentada novamente.",
+                        empty: "Arquivo ausente; a pasta de quarentena identificada está vazia. Apenas a pasta vazia e o registro serão removidos.",
+                        missing: "Pasta de quarentena não encontrada no local registrado. Apenas o registro residual será conciliado; não é possível confirmar o destino anterior do arquivo."
+                    };
+                    if (item.can_review_deletion === true &&
+                        !Object.prototype.hasOwnProperty.call(reviewText, plan.review_mode)) {
+                        throw new Error("Plano de revisão inválido.");
+                    }
                     if (!window.confirm(
-                        "EXCLUSÃO PERMANENTE\n\n"
+                        (plan.review_mode ? "REVISÃO DE EXCLUSÃO INTERROMPIDA\n\n"
+                            + reviewText[plan.review_mode] + "\n\n"
+                            : "EXCLUSÃO PERMANENTE\n\n")
                         + plan.original_path
                         + "\n" + storageLabel(plan)
                         + "\nArquivos: " + plan.files
@@ -579,9 +599,10 @@
                         }
                     );
 
-                    message = "Exclusão concluída. "
-                        + "Tamanho lógico removido: "
-                        + formatBytes(result.deleted_bytes);
+                    message = result.status === "reconciled" && result.review_mode !== "intact"
+                        ? "Registro residual conciliado. Nenhum conteúdo de arquivo foi excluído nesta operação."
+                        : "Exclusão concluída. Tamanho lógico removido: "
+                            + formatBytes(result.deleted_bytes);
 
                 } catch (error) {
 

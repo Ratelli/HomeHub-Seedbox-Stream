@@ -1,4 +1,6 @@
 import os
+import errno
+import logging
 import secrets
 import hashlib
 
@@ -8,6 +10,29 @@ from contextlib import contextmanager
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 UPLOAD_RESERVE_BYTES = 256 * 1024 * 1024
+
+
+def reopen_created_external(directory, filename, descriptor, metadata, guard):
+    """Retry a just-created FUSE descriptor without waiving any guard."""
+    guard(directory)
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1 or metadata.st_ino <= 0 or metadata.st_size != 0:
+        raise PermissionError('Arquivo recem-criado irregular')
+    if not os.path.samestat(metadata, os.fstat(descriptor)):
+        raise PermissionError('Descritor original alterado')
+    fresh = os.open(filename, os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    try:
+        current = os.fstat(fresh)
+        if (not os.path.samestat(metadata, current) or not stat.S_ISREG(current.st_mode)
+                or current.st_nlink != 1 or current.st_size != 0
+                or not os.path.samestat(current, os.stat(filename, dir_fd=directory, follow_symlinks=False))):
+            raise PermissionError('Identidade do arquivo recem-criado divergente')
+        guard(directory, fresh)
+        if not os.path.samestat(current, os.stat(filename, dir_fd=directory, follow_symlinks=False)):
+            raise PermissionError('Nome alterado durante reabertura')
+        return fresh
+    except BaseException:
+        os.close(fresh)
+        raise
 
 
 class InsufficientStorage(RuntimeError):
@@ -382,6 +407,7 @@ def upload_file(
             "Ja existe um upload em andamento"
         )
 
+    stage = "scope"
     try:
 
         record, max_file_size = get_upload_scope(
@@ -437,6 +463,7 @@ def upload_file(
             )
         )
 
+        stage = "open_directory"
         with directory_context as directory:
 
             guard(directory)
@@ -487,6 +514,7 @@ def upload_file(
 
                     guard(directory)
 
+                    stage = "create_file"
                     descriptor = os.open(
                         filename,
                         os.O_RDWR
@@ -515,9 +543,23 @@ def upload_file(
 
                 try:
 
-                    guard(directory, descriptor)
-
+                    stage = "guard_after_create"
                     metadata = os.fstat(descriptor)
+                    try:
+                        guard(directory, descriptor)
+                    except OSError as exc:
+                        if not external or exc.errno != errno.EXDEV:
+                            raise
+                        stage = "reopen_created_external"
+                        fresh = reopen_created_external(
+                            directory, filename, descriptor, metadata, guard
+                        )
+                        os.close(descriptor)
+                        descriptor = fresh
+                        metadata = os.fstat(descriptor)
+                        logging.getLogger(__name__).info(
+                            "Upload: external descriptor revalidated after EXDEV"
+                        )
 
                     if (
                         not stat.S_ISREG(metadata.st_mode)
@@ -575,6 +617,7 @@ def upload_file(
 
                 try:
 
+                    stage = "receive_upload"
                     with os.fdopen(
                         descriptor,
                         "wb",
@@ -602,6 +645,7 @@ def upload_file(
 
                     guard(directory, descriptor)
 
+                    stage = "verify_size_and_sha256"
                     current = os.fstat(descriptor)
 
                     if current.st_size != expected_size:
@@ -656,6 +700,7 @@ def upload_file(
 
                     raise
 
+                stage = "verify_final_identity"
                 with registry_lock:
 
                     if not same_file(
@@ -689,6 +734,7 @@ def upload_file(
 
                 os.close(descriptor)
 
+        stage = "release_registry"
         if external:
 
             # Somente liberar o registro apos a saida
@@ -703,6 +749,13 @@ def upload_file(
             response["root_id"] = root_id
 
         return response
+
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Upload failed: stage=%s exception=%s errno=%s",
+            stage, type(exc).__name__, getattr(exc, "errno", None)
+        )
+        raise
 
     finally:
 

@@ -26,8 +26,12 @@ def create_app(android_context):
         static_folder=str(base / "static")
     )
 
+    package_info = android_context.getPackageManager().getPackageInfo(
+        android_context.getPackageName(), 0
+    )
     app.config.update(
-        APP_VERSION="0.1.0-beta",
+        APP_VERSION=str(package_info.versionName),
+        APP_VERSION_CODE=int(package_info.getLongVersionCode()),
         SECRET_KEY=config["secret_key"],
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
         SESSION_REFRESH_EACH_REQUEST=False,
