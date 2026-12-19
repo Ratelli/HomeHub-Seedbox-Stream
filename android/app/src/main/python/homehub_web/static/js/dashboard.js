@@ -66,6 +66,12 @@ function updateDevice(device) {
 
 
 function updateMemory(memory) {
+    if (memory?.suspect) {
+        setText("memory-percent", "--");
+        setText("memory-details", "RAM não confirmada pelo sistema");
+        setProgress("memory-bar", 0);
+        return;
+    }
     setText(
         "memory-percent",
         `${formatNumber(memory?.used_percent)}%`
@@ -201,7 +207,7 @@ function updateCPU(cpu) {
         const frequency = document.createElement("div");
         frequency.className = "cpu-frequency";
         frequency.textContent =
-            `${formatNumber(core.current_mhz, 1)} MHz`;
+            core.online === false ? "Offline" : core.current_mhz == null ? "Indisponível" : `${formatNumber(core.current_mhz, 1)} MHz`;
 
         const progress = document.createElement("div");
         progress.className = "progress";
@@ -214,6 +220,8 @@ function updateCPU(cpu) {
         maximum.textContent =
             `Máx. ${formatNumber(core.max_mhz, 1)} MHz`;
 
+        if (core.current_mhz == null || !core.max_mhz) progress.style.display = "none";
+        if (!core.max_mhz) maximum.textContent = "Máx. indisponível";
         progress.appendChild(fill);
 
         card.append(

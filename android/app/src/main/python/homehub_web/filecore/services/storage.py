@@ -54,7 +54,10 @@ def get_storage_volumes():
     try:
         result = []
         for record in records():
-            v = native.public_volume(record)
+            internal = None
+            if record["type"] == "internal":
+                internal = native.metrics(str(_context.getFilesDir().getAbsolutePath()))
+            v = native.public_volume(record, internal)
             if record["type"] == "external":
                 try:
                     authorized_external_base(record["volume_id"], record=record)

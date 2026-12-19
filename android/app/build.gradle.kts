@@ -11,14 +11,15 @@ android {
 
     defaultConfig {
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a")
         }
 
         applicationId = "com.homehub.seedboxstream"
-        minSdk = 29
+        // ARM64 below API 29 blocked in Activity.
+        minSdk = 24
         targetSdk = 36
-        versionCode = 55
-        versionName = "0.1.1-beta"
+        versionCode = 84
+        versionName = "0.1.2-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -57,7 +58,7 @@ dependencies {
 
 chaquopy {
     defaultConfig {
-        version = "3.14"
+        version = "3.11"
 
         pip {
             install("Flask==3.1.3")

@@ -83,12 +83,18 @@ def _path_mount_id(descriptor):
             raise OSError(errno.EXDEV, "Dispositivo ou raiz da montagem divergente")
         if path.resolve(strict=True) != path or not os.path.samestat(metadata, path.lstat()):
             raise OSError(errno.EXDEV, "Descritor nao corresponde ao objeto externo atual")
+        anchor = root
+        if str(root) == "/storage/emulated" and len(path.parts)>=5 and path.parts[3].isdigit() and path.parts[4]=="HomeHub-Beta":
+            anchor = root / path.parts[3] / "HomeHub-Beta"
+            if anchor.resolve(strict=True) != anchor:
+                raise PermissionError("Raiz HomeHub alterada")
         with ExitStack() as stack:
-            root_fd = os.open(root, DIRECTORY_FLAGS)
+            root_fd = os.open(anchor, DIRECTORY_FLAGS)
             stack.callback(os.close, root_fd)
-            if os.fstat(root_fd).st_dev != metadata.st_dev or not os.path.samestat(os.fstat(root_fd), root.lstat()):
+            if os.fstat(root_fd).st_dev != metadata.st_dev or not os.path.samestat(os.fstat(root_fd), anchor.lstat()):
                 raise OSError(errno.EXDEV, "Raiz externa alterada")
-        return raw, row, metadata.st_dev, metadata.st_ino
+            anchor_id = os.fstat(root_fd).st_ino
+        return raw, row, metadata.st_dev, metadata.st_ino, anchor_id
 
     before = snapshot()
     after = snapshot()
@@ -105,7 +111,9 @@ def _descriptor_mount_id(descriptor):
     for line in content.splitlines():
         if line.startswith("mnt_id:"):
             return int(line.split(":", 1)[1].strip())
-    raise OSError(errno.ENODEV, "Identidade da montagem indisponivel")
+    # Older kernels can expose fdinfo without mnt_id. Keep all the same
+    # live-object, mount identity and anti-alias checks as the denied-fdinfo path.
+    return _path_mount_id(descriptor)
 
 
 def _check_descriptor(descriptor, expected):

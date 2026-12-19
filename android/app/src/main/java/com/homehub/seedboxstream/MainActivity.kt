@@ -94,6 +94,11 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
 
         super.onCreate(savedInstanceState)
+        if (android.os.Process.is64Bit() && Build.VERSION.SDK_INT < 29) {
+            android.widget.Toast.makeText(this,"ARM64 requer Android 10+",android.widget.Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         pendingStorageStart = savedInstanceState?.getBoolean("pending_storage_start") ?: false
         enableEdgeToEdge(statusBarStyle = androidx.activity.SystemBarStyle.dark(Color.TRANSPARENT), navigationBarStyle = androidx.activity.SystemBarStyle.dark(Color.TRANSPARENT))
 
@@ -208,6 +213,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(4), 0, dp(4))
             thumbTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(green, muted))
             trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Color.parseColor("#28584B"), Color.parseColor("#334155")))
+            isEnabled = true
             isChecked = bootPreferences.getBoolean("boot_enabled", false)
             setOnCheckedChangeListener { _, checked ->
                 bootPreferences.edit().putBoolean("boot_enabled", checked).apply()
@@ -224,7 +230,7 @@ class MainActivity : AppCompatActivity() {
         storage.addView(storageDetails)
         storage.addView(control("Permissões e funcionamento contínuo") { showGuide(false) },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        text(storageDetails, "No Android 10, o microSD usa uma pasta exclusiva do aplicativo. A desinstalação pode apagar seus dados.", 13f, muted)
+        text(storageDetails, "Atenção! Arquivos armazenados na pasta exclusiva do aplicativo em cartões de memória, pendrives ou HDs externos podem ser apagados ao desinstalar o HomeHub. Faça backup antes de desinstalar.", 13f, muted)
         storageStatus = text(storageDetails,
             if (storageConfigured()) "Configuração inicial concluída." else "Armazenamento ainda não preparado.",
             13f, muted)
@@ -273,7 +279,7 @@ class MainActivity : AppCompatActivity() {
     private fun storageAuthorized(): Boolean = if (Build.VERSION.SDK_INT >= 30) {
         android.os.Environment.isExternalStorageManager()
     } else {
-        android.os.Environment.isExternalStorageLegacy() &&
+        (Build.VERSION.SDK_INT < 29 || android.os.Environment.isExternalStorageLegacy()) &&
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED &&
             checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
@@ -301,7 +307,7 @@ class MainActivity : AppCompatActivity() {
             getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
 
     private fun guideComplete(): Boolean = storageAuthorized() && notificationsAuthorized() && batteryExempt() &&
-        homeSettings().getBoolean("boot_enabled", false) && (!isMiuiDevice() ||
+        (!isMiuiDevice() ||
             (homeSettings().getBoolean("miui_autostart_confirmed", false) &&
              homeSettings().getBoolean("miui_battery_confirmed", false) &&
              miuiLockConfirmed()))
@@ -384,8 +390,7 @@ class MainActivity : AppCompatActivity() {
             item("Armazenamento", storageAuthorized(), "Necessário para Torrents e Arquivos gerais.", "Autorizar armazenamento") { requestStorageAccess() }
             item("Notificações", notificationsAuthorized(), "Permita a notificação do servidor.", "Autorizar notificações") { openNotificationSettings() }
             item("Bateria (Android)", batteryExempt(), "Permita funcionamento em segundo plano.", "Configurar bateria") { openBatterySettings() }
-            item("Iniciar ao ligar o dispositivo", homeSettings().getBoolean("boot_enabled", false), "Opção do próprio HomeHub.", "Ativar início automático") {
-                homeSettings().edit().putBoolean("boot_enabled", true).apply()
+            item("Iniciar ao ligar o dispositivo", homeSettings().getBoolean("boot_enabled", false), "Opcional. Você pode desativar na tela inicial do aplicativo.", "Ativar início automático") {
                 bootSwitch.isChecked = true
                 guideRefresh?.invoke()
             }
@@ -451,7 +456,7 @@ class MainActivity : AppCompatActivity() {
         if (setupInProgress || pendingStorageStart || isFinishing || isDestroyed) return
         val content = dialogContent()
         text(content, "Configuração inicial", 20f, white, true)
-        text(content, "Vamos preparar Torrents e AHS-Files e iniciar o servidor. O microSD é opcional. Arquivos existentes serão preservados. No Android 10, a desinstalação pode apagar os dados da pasta exclusiva do aplicativo no microSD.", 14f, muted)
+        text(content, "Vamos preparar Torrents e AHS-Files e iniciar o servidor. O microSD é opcional. Arquivos existentes serão preservados. Atenção! Arquivos armazenados na pasta exclusiva do aplicativo em cartões de memória, pendrives ou HDs externos podem ser apagados ao desinstalar o HomeHub. Faça backup antes de desinstalar.", 14f, muted)
         val dialog = roundedDialog(content)
         dialogButton(content, "Configurar e iniciar") {
             dialog.dismiss()
@@ -608,7 +613,7 @@ class MainActivity : AppCompatActivity() {
             .setAction(action)
 
         try {
-            if (action == HomeHubService.ACTION_START) {
+            if (action == HomeHubService.ACTION_START && Build.VERSION.SDK_INT >= 26) {
                 startForegroundService(intent)
             } else {
                 startService(intent)
@@ -848,7 +853,7 @@ class MainActivity : AppCompatActivity() {
     private fun iconControl(button: Button, symbol: String, description: String) {
         button.text = symbol
         button.contentDescription = description
-        button.tooltipText = description
+        if (Build.VERSION.SDK_INT >= 26) button.tooltipText = description
         button.textSize = 19f
         button.setPadding(0, 0, 0, 0)
     }

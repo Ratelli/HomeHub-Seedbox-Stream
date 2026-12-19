@@ -12,6 +12,7 @@ class BootReceiver : BroadcastReceiver() {
         intent: Intent
     ) {
 
+        if (android.os.Process.is64Bit() && android.os.Build.VERSION.SDK_INT < 29) return
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) {
             return
         }
@@ -46,7 +47,11 @@ class BootReceiver : BroadcastReceiver() {
                 HomeHubService::class.java
             ).setAction(HomeHubService.ACTION_START)
 
-            context.startForegroundService(serviceIntent)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                context.startForegroundService(serviceIntent)
+            } else {
+                context.startService(serviceIntent)
+            }
 
             Log.i("HomeHubBoot", "Server startup requested")
 

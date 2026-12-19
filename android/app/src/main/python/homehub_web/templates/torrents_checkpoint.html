@@ -340,7 +340,7 @@ Torrents - HomeHub: Seedbox &amp; Stream
             <label for="hh-speed_limit_up">Upload (kB/s)</label><input id="hh-speed_limit_up" type="number" min="1" max="1000000" step="1" required>
             <label for="hh-peer_limit_global">Peers globais (1–200)</label><input id="hh-peer_limit_global" type="number" min="1" max="200" step="1" required>
             <label for="hh-peer_limit_per_torrent">Peers por torrent (1–50)</label><input id="hh-peer_limit_per_torrent" type="number" min="1" max="50" step="1" required>
-            <p>Recomendados para o Redmi: 4000 kB/s, 30 peers globais e 10 por torrent.</p>
+            <p>O padrão é 4.000 kB/s de download e 20.000 kB/s de upload, com 30 peers globais e 10 por torrent.</p>
         </div>
         <div class="torrent-add-panel">
             <h3>Rede BitTorrent</h3>
@@ -779,4 +779,4 @@ Torrents - HomeHub: Seedbox &amp; Stream
 
 {% endblock %}
 
-{% block scripts %}<script src="{{ url_for('static', filename='js/torrents-beta.js') }}?v=2010r4"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/torrents-beta.js') }}?v=012rc3"></script>{% endblock %}

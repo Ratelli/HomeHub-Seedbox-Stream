@@ -29,9 +29,12 @@ def create_app(android_context):
     package_info = android_context.getPackageManager().getPackageInfo(
         android_context.getPackageName(), 0
     )
+    from java import jclass
+    sdk = int(jclass("android.os.Build$VERSION").SDK_INT)
+    version_code = int(package_info.getLongVersionCode()) if sdk >= 28 else int(package_info.versionCode)
     app.config.update(
         APP_VERSION=str(package_info.versionName),
-        APP_VERSION_CODE=int(package_info.getLongVersionCode()),
+        APP_VERSION_CODE=version_code,
         SECRET_KEY=config["secret_key"],
         PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
         SESSION_REFRESH_EACH_REQUEST=False,

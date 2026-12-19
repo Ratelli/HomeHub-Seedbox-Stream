@@ -33,7 +33,9 @@ def device():
         "manufacturer": build.MANUFACTURER,
         "brand": build.BRAND,
         "model": build.MODEL,
-        "android_version": version.RELEASE,
+        "android_version": ("7.1 (API 25)" if version.SDK_INT == 25 and
+                            not str(version.RELEASE).startswith("7.1") else version.RELEASE),
+        "reported_release": str(version.RELEASE),
         "android_sdk": str(version.SDK_INT),
         "architecture": platform.machine(),
         "kernel_version": platform.release(),
@@ -57,6 +59,11 @@ def memory():
     manager = context().getSystemService("activity")
     info = jclass("android.app.ActivityManager$MemoryInfo")()
     manager.getMemoryInfo(info)
+    # Conservative anomaly filter for implausible 32-bit Android firmware.
+    # This is a display policy, not a claim about physical installed RAM.
+    if platform.machine().lower().startswith("armv7") and info.totalMem > 64 * GIB:
+        return {"available": False, "suspect": True,
+                "message": "RAM informada pelo sistema não confiável"}
     return capacity(info.totalMem, info.availMem)
 
 
@@ -139,27 +146,49 @@ def frequency(path):
         return None
 
 
+
+def _cpu_count(read):
+    try:
+        n=read()
+        return n if type(n) is int and 0<n<=4096 else None
+    except (AttributeError, OSError, NotImplementedError, ValueError, TypeError, KeyError):
+        return None
+
+
 def cpu():
-    possible = cpu_list(CPU_PATH / "possible")
-    online = cpu_list(CPU_PATH / "online")
-    cores = []
-    for core in possible or online or []:
-        directory = CPU_PATH / f"cpu{core}" / "cpufreq"
-        cores.append({
-            "id": core,
-            "online": None if online is None else core in online,
-            "current_mhz": frequency(directory / "scaling_cur_freq"),
-            "max_mhz": frequency(directory / "cpuinfo_max_freq"),
-        })
-    return {
-        "available": bool(cores),
-        "architecture": platform.machine(),
-        "total_cores": len(possible) if possible is not None else None,
-        "online_cores": len(online) if online is not None else None,
-        "available_cores": os.process_cpu_count(),
-        "usage_percent": None,
-        "cores": cores,
-    }
+    possible=cpu_list(CPU_PATH/'possible') or cpu_list(CPU_PATH/'present')
+    online=cpu_list(CPU_PATH/'online')
+    total=len(possible) if possible else _cpu_count(lambda:os.sysconf('SC_NPROCESSORS_CONF'))
+    total=total or _cpu_count(lambda:os.cpu_count())
+    count=len(online) if online else _cpu_count(lambda:os.sysconf('SC_NPROCESSORS_ONLN'))
+    allowed=_cpu_count(lambda:len(os.sched_getaffinity(0)))
+    if total and count and count>total:
+        count=None
+    # Only explicit IDs determine which cores are online when counts differ.
+    ids=possible or list(range(total or 0)) or online or []
+    cores=[]
+    for core in ids:
+        base=CPU_PATH/f'cpu{core}'
+        state=core in online if online else None
+        if state is None:
+            try:
+                state={'0':False,'1':True}.get((base/'online').read_text().strip())
+            except (OSError,ValueError):
+                pass
+            if state is None and count and count==total:
+                state=True
+        directory=base/'cpufreq'
+        policy=CPU_PATH/'cpufreq'/f'policy{core}'
+        current=None
+        if state is not False:
+            current=(frequency(directory/'scaling_cur_freq') or frequency(directory/'cpuinfo_cur_freq')
+                     or frequency(policy/'scaling_cur_freq'))
+        maximum=frequency(directory/'cpuinfo_max_freq') or frequency(policy/'cpuinfo_max_freq')
+        cores.append(dict(id=core,online=state,current_mhz=current,max_mhz=maximum))
+    if count is None and possible and all(c['online'] is not None for c in cores):
+        count=sum(c['online'] for c in cores)
+    return dict(available=bool(cores or count),architecture=platform.machine(),total_cores=total,
+                online_cores=count,available_cores=allowed,usage_percent=None,cores=cores)
 
 
 def uptime(seconds):

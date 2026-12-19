@@ -27,14 +27,18 @@ def torrents():return handle(lambda:{'success':True,'torrents':manager.listing()
 def add_file():
     if request.mimetype!='application/octet-stream':return jsonify(success=False,message='Formato invalido'),415
     request.max_content_length=2*1024**2
-    if set(request.args)-{'root','hash','selected'} or any(len(request.args.getlist(k))>1 for k in ('root','hash','selected')):
+    if set(request.args)-{'root','hash','selected','selected_bits'} or any(len(request.args.getlist(k))>1 for k in ('root','hash','selected','selected_bits')):
         return jsonify(success=False,message='Parametros invalidos'),400
     if request.headers.get('Origin')!=f'http://{request.host}':
         return jsonify(success=False,message='Origem invalida'),403
     def perform():
         raw=request.args.get('selected')
         h=request.args.get('hash')
-        if raw is not None:
+        bits=request.args.get('selected_bits')
+        if bits is not None:
+            if raw is not None or not h: raise ValueError('Selecao invalida')
+            selection=manager.decode_selection_bits(bits)
+        elif raw is not None:
             if not h or len(raw)>2048 or any(not x.isascii() or not x.isdecimal() or len(x)>3 for x in raw.split(',')):
                 raise ValueError('Selecao invalida')
             selection=[int(x) for x in raw.split(',')]
@@ -160,3 +164,33 @@ def preferences_random_port():
     if not _preference_post_allowed():return jsonify(success=False,message='Sessao ou origem invalida'),403
     if request.get_json(silent=True)!={}:return jsonify(success=False,message='Parametros invalidos'),400
     return handle(manager.service.suggest_peer_port)
+
+
+@bp.post('/reuse/preview')
+def reuse_preview():
+    if not is_valid_session() or not validate_csrf() or request.headers.get('Origin')!=f'http://{request.host}':
+        return jsonify(success=False,message='Sessao ou origem invalida'),403
+    if request.mimetype!='application/octet-stream':return jsonify(success=False,message='Formato invalido'),415
+    request.max_content_length=2*1024**2
+    allowed={'root','mode','folder','layout'}
+    if set(request.args)-allowed or any(len(request.args.getlist(k))>1 for k in allowed):return jsonify(success=False,message='Parametros invalidos'),400
+    return handle(lambda:manager.reuse_preview(request.get_data(cache=False),request.args.get('root','torrents'),
+        request.args.get('mode','retained'),request.args.get('folder',''),request.args.get('layout','parent')))
+
+
+@bp.post('/reuse/retained/register')
+def reuse_register_retained():
+    if not is_valid_session() or not validate_csrf() or request.headers.get('Origin')!=f'http://{request.host}':
+        return jsonify(success=False,message='Sessao ou origem invalida'),403
+    if request.mimetype!='application/octet-stream':return jsonify(success=False,message='Formato invalido'),415
+    request.max_content_length=2*1024**2
+    allowed={'root','hash','confirm'}
+    if set(request.args)!=allowed or any(len(request.args.getlist(k))!=1 for k in allowed) or request.args.get('confirm')!='yes':
+        return jsonify(success=False,message='Confirmacao invalida'),400
+    return handle(lambda:manager.reuse_register_retained(request.get_data(cache=False),request.args['root'],request.args['hash']))
+
+
+@bp.get('/reuse/status/<h>')
+def reuse_status(h):
+    if not is_valid_session():return jsonify(success=False,message='Autenticacao obrigatoria'),401
+    return handle(lambda:manager.reuse_status(h))

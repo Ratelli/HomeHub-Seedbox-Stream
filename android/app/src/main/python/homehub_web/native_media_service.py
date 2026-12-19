@@ -18,11 +18,13 @@ from pathlib import Path
 from . import storage_access as storage
 from . import media_shares_beta as shares
 from .media_status_beta import parse_media_status
+from .native_transmission_probe import expected_native_hash
+from .network_beta18 import lan_interface
 
 PORT = 18200
 NAME = 'HomeHub: Seedbox & Stream'
-INTERFACE = 'wlan0'
-EXPECTED_SHA256 = '6843cc69bc7c0ce486a04bb28c7bc310bc76a31d2f493983b3442e040fe1faeb'
+INTERFACE = None
+EXPECTED_SHA256 = expected_native_hash({4: "6f53ccfdcd4a1e5ad117b097688780d10c768939a1d39178f06a2ddf29316bdc", 8: "6843cc69bc7c0ce486a04bb28c7bc310bc76a31d2f493983b3442e040fe1faeb"})
 ICON_HASHES = {
     '/icons/sm.png':'b174abbd0ff9af51550e09b42e6502901b734f6872804d6372e93a2213b1788a',
     '/icons/lrg.png':'3b742ec6073f437e6341ce7194220cf5fe96164f5d71e5f724f002ae3df751cc',
@@ -237,6 +239,7 @@ def _stop_locked():
 
 
 def _start_locked(force_rebuild=False):
+    global INTERFACE
     global _process, _lock_fd, _multicast, _started, _identity, _root, _error, _exit, _stage, _icons, _directory, _roots, _root_records, _attempted_roots
     if not _accepting or _context is None:
         raise RuntimeError('HomeHub encerrando')
@@ -255,6 +258,9 @@ def _start_locked(force_rebuild=False):
         _identity = identity(_directory)
         roots, _root_records = inspect_roots(_context)
         _attempted_roots = roots
+        INTERFACE = lan_interface(_context)
+        if INTERFACE is None:
+            raise RuntimeError('Interface LAN indisponivel')
         _root = roots[0][1]
         executable = Path(str(_context.getApplicationInfo().nativeLibraryDir)) / 'libminidlna_daemon.so'
         with executable.open('rb') as stream:
@@ -323,7 +329,7 @@ def _start_locked(force_rebuild=False):
 
 
 def _reconcile_locked():
-    global _root_records, _watch_error, _error, _stage
+    global _root_records, _watch_error, _error, _stage, INTERFACE
     if not _accepting:
         return
     try:
@@ -341,14 +347,21 @@ def _reconcile_locked():
     if not _desired:
         return
     running = _process is not None and _process.poll() is None
-    if running and roots != _roots:
+    interface = lan_interface(_context)
+    if interface is None:
+        if running: _stop_locked()
+        INTERFACE = None
+        _error = 'Interface LAN indisponivel'
+        _stage = 'error'
+        return
+    if running and (roots != _roots or interface != INTERFACE):
         _stop_locked()
-        _start_locked(force_rebuild=True)
+        _start_locked(force_rebuild=roots != _roots)
     elif not running:
-        # Recover only when the authorized roots change, or storage has returned.
+        # Recover when the authorized roots or LAN interface change.
         # Do not repeatedly restart an unchanged crashing daemon.
-        if roots != _attempted_roots or (_error or '').startswith('Storage unavailable:'):
-            _start_locked(force_rebuild=True)
+        if interface != INTERFACE or roots != _attempted_roots or (_error or '').startswith('Storage unavailable:'):
+            _start_locked(force_rebuild=roots != _attempted_roots)
     _watch_error = None
 
 

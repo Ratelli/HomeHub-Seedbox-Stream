@@ -55,7 +55,7 @@ def inventory_for(h, r):
 
 @contextmanager
 def opened(h, r, *, refresh=False):
-    rid=r.get('root_id','torrents'); name='hh-'+h; vi=r.get('volume_identity')
+    rid=r.get('root_id','torrents'); name=m.bound_folder(r,h); vi=r.get('volume_identity')
     with m.root_directory(rid,vi) as (root, fd):
         if str(root/name)!=r['directory']:
             raise PermissionError('Destino divergente')
@@ -116,6 +116,7 @@ def prepare(h):
     with m.service._guard:
         m.ensure_not_preparing(h)
         m.check_live(); r=m.load_record(h); tid=inventory_for(h,r)
+        if 'import_folder' in r:raise PermissionError('Original protegido. Remova somente o torrent e mantenha os dados.')
         with opened(h,r,refresh=True) as (_, child, _, guard):
             manifest=scan(child,r,guard)
         now=time.monotonic()
@@ -163,6 +164,7 @@ def execute(h,token,*,retained_only=False):
         m.check_live(); p=_plans.pop(token,None)
         if p is None or p[0]<time.monotonic() or p[1]!=h: raise PermissionError('Confirmacao expirada; prepare novamente')
         r=m.load_record(h); tid=inventory_for(h,r)
+        if 'import_folder' in r:raise PermissionError('Original protegido. Remova somente o torrent e mantenha os dados.')
         if retained_only and tid is not None:
             raise PermissionError('Torrent ainda cadastrado; exclusao bloqueada')
         with opened(h,r) as (fd,child,name,guard):

@@ -2154,3 +2154,356 @@ def retained_delete_execute():
     finally:
         for _ in range(slots):
             download_slots.release()
+
+@files_bp.post('/seed-preflight')
+@files_bp.post('/seed-import')
+def seed_import():
+    from .auth_routes import is_valid_session,validate_csrf
+    from . import torrent_manager_beta as tm
+    from .filecore.services.uploads import upload_slot,reopen_created_external
+    from .filecore.services.external_root_access import verify_external_file
+    if (request.headers.get('Origin')!='http://'+request.host or
+        request.headers.get('X-Home-Server-Action')!='1' or not is_valid_session() or not validate_csrf()):
+        return file_error('Sessão ou origem inválida',403)
+    if (request.mimetype!='application/octet-stream' or request.headers.get('Transfer-Encoding')
+        or not request.content_length or not 4<request.content_length<=5*1024**3+65540):
+        return file_error('Envio inválido ou acima do limite',400)
+    preflight=request.path.endswith('/seed-preflight')
+    if preflight and request.content_length>65540:return file_error('Lista muito grande',400)
+    request.max_content_length=request.content_length
+    rid=request.args.get('root','')
+    if not upload_slot.acquire(blocking=False):return file_error('Outra transferência em andamento',409)
+    diag={'stage':'destino'}
+    try:
+        if rid!='torrents':tm.external_id(rid)
+        diag['stage']='abrir volume'
+        with tm.root_directory(rid) as (path,root):
+            def check(fd):
+                import os
+                if not os.path.samestat(path.lstat(),os.fstat(root)):raise PermissionError()
+                if rid!='torrents':verify_external_file(rid,root,fd)
+            def reserve(size):
+                with tm.service._guard:
+                    tm.check_live()
+                    if tm.preparation_running():raise ValueError()
+                    tm.capacity(root,size,rid)
+            def reopen(parent,name,fd,meta):
+                def guard(*descriptors):
+                    for d in descriptors:check(d)
+                return reopen_created_external(parent,name,fd,meta,guard)
+            diag['stage']='limite do volume'
+            ceiling=tm.destination_file_limit(rid)
+            result=_seed_write(request.stream,request.content_length,root,check,reserve,tm._reuse_parts,diag,reopen if rid!='torrents' else None,ceiling,preflight)
+            diag['stage']='confirmar volume' 
+        return jsonify(result),201
+    except Exception as e:
+        import errno,traceback
+        last=traceback.extract_tb(e.__traceback__)[-1]
+        code=errno.errorcode.get(getattr(e,'errno',None),'')
+        detail=f"{diag['stage']} · {type(e).__name__} {code} · {last.name} L{last.lineno}"
+        extra=' Verifique a pasta criada antes de repetir.' if diag.get('folder') else ''
+        if type(e).__name__=='UnknownVolume':extra=' Use Preparar pastas do HomeHub no aplicativo.'
+        if preflight:
+            if isinstance(e,ValueError) and str(e).startswith(('O volume','Espaco insuficiente')):
+                return file_error(str(e),409)
+            return file_error('Pré-verificação recusada. Confira o destino, o espaço livre e o Transmission. '+detail,409)
+        current_app.logger.exception('DEV04T import')
+        return file_error('Importação interrompida em '+detail+extra,409)
+    finally:upload_slot.release()
+
+def _seed_write(stream,length,root,check,reserve,parts,diag=None,reopen=None,ceiling=None,preflight=False):
+    import errno
+    if diag is None:diag={}
+    diag["stage"]="ler lista"
+    import os,secrets,json,hashlib,stat
+    from contextlib import ExitStack
+    def read(n):
+        b=stream.read(n)
+        if len(b)!=n:raise ValueError()
+        return b
+    n=int.from_bytes(read(4),'big')
+    if not 0<n<=65536:raise ValueError()
+    rows=json.loads(read(n).decode('utf8'))
+    if not isinstance(rows,list) or not 1<=len(rows)<=128:raise ValueError()
+    plan=[];seen={};total=0
+    for row in rows:
+        if not isinstance(row,list) or len(row)!=2:raise ValueError()
+        name,size=row
+        if not isinstance(name,str) or type(size)!=int or not 0<=size<=5*1024**3:raise ValueError()
+        if ceiling is not None and size>ceiling:
+            raise ValueError('O volume não confirma suporte a arquivos desse tamanho. Verifique o sistema de arquivos.')
+        path=parts(name)
+        if not 1<=len(path)<=12 or len(name.encode())>768:raise ValueError()
+        for i in range(1,len(path)+1):
+            key='/'.join(path[:i])
+            entry=(key,i==len(path))
+            old=seen.setdefault(key.casefold(),entry)
+            if old!=entry or (i==len(path) and key in [x[0] for x in plan]):raise ValueError()
+        plan.append((name,path,size));total+=size
+    if (0 if preflight else total)+n+4!=length or total>5*1024**3 or len(seen)>240:raise ValueError()
+    diag["stage"]="reservar espaço"
+    check(root);reserve(total+4096*len(seen))
+    if preflight:return dict(success=True,bytes=total)
+    batch='Importacao-'+secrets.token_hex(10)
+    flags=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW
+    made=[];dirs={};hashes={}
+    with ExitStack() as ctx:
+        def create(parent,name):
+            check(parent)
+            diag["stage"]="criar pasta"
+            os.mkdir(name,0o700,dir_fd=parent)
+            diag["stage"]="validar pasta"
+            meta=os.stat(name,dir_fd=parent,follow_symlinks=False)
+            if not stat.S_ISDIR(meta.st_mode):raise PermissionError()
+            made.append((parent,name,meta,True))
+            d=os.open(name,flags,dir_fd=parent);ctx.callback(os.close,d)
+            if not os.path.samestat(meta,os.fstat(d)):raise PermissionError()
+            check(d)
+            return d
+        try:
+            dirs[()]=create(root,batch)
+            diag["folder"]=batch
+            for name,path,size in plan:
+                parent=dirs[()]
+                for i,part in enumerate(path[:-1],1):
+                    k=tuple(path[:i])
+                    if k not in dirs:dirs[k]=create(parent,part)
+                    parent=dirs[k]
+                check(parent)
+                diag["stage"]="criar arquivo"
+                fd=os.open(path[-1],os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600,dir_fd=parent)
+                with ExitStack() as handles:
+                    f=handles.enter_context(os.fdopen(fd,'r+b'))
+                    meta=os.fstat(fd);made.append((parent,path[-1],meta,False))
+                    diag["stage"]="validar arquivo novo"
+                    if not stat.S_ISREG(meta.st_mode) or meta.st_size or meta.st_nlink!=1:raise PermissionError()
+                    try:check(fd)
+                    except OSError as exc:
+                        if exc.errno!=errno.EXDEV or reopen is None:raise
+                        diag["stage"]="reabrir arquivo externo"
+                        fd=reopen(parent,path[-1],fd,meta)
+                        f=handles.enter_context(os.fdopen(fd,'r+b'))
+                        check(fd)
+                    diag["stage"]="gravar dados"
+                    h=hashlib.sha256();left=size
+                    while left:
+                        b=read(min(left,262144));left-=len(b);h.update(b);f.write(b)
+                    diag["stage"]="sincronizar arquivo"
+                    f.flush();os.fsync(fd);f.seek(0)
+                    diag["stage"]="conferir leitura"
+                    copy=hashlib.sha256()
+                    for b in iter(lambda:f.read(262144),b''):copy.update(b)
+                    if copy.digest()!=h.digest() or os.fstat(fd).st_size!=size:raise OSError()
+                    check(fd);hashes[name]=h.hexdigest()
+            diag["stage"]="conferir destino"
+            for parent,name,meta,_ in made:
+                check(parent)
+                if not os.path.samestat(meta,os.stat(name,dir_fd=parent,follow_symlinks=False)):raise PermissionError()
+            return dict(success=True,folder=batch,bytes=total,sha256=hashes)
+        except BaseException:
+            for parent,name,meta,isdir in reversed(made):
+                try:
+                    check(parent)
+                    if os.path.samestat(meta,os.stat(name,dir_fd=parent,follow_symlinks=False)):
+                        (os.rmdir if isdir else os.unlink)(name,dir_fd=parent)
+                except OSError:pass
+            raise
+
+def _seed_pieces(streams, piece_size, hashes):
+    import hashlib
+    h=hashlib.sha1()
+    index=valid=used=matched=0
+    def finish():
+        nonlocal index,valid,used,matched,h
+        if h.digest()==hashes[index*20:index*20+20]:
+            valid+=used
+            matched+=1
+        index+=1
+        used=0
+        h=hashlib.sha1()
+    for stream,size in streams:
+        while size:
+            b=stream.read(min(size,piece_size-used,262144))
+            if not b:raise ValueError('Arquivo incompleto durante a leitura')
+            h.update(b);size-=len(b);used+=len(b)
+            if used==piece_size:finish()
+    if used:finish()
+    if not index or len(hashes)!=20*index:raise ValueError('Quantidade de peças divergente')
+    return dict(pieces=index,matched=matched,verified_bytes=valid,complete=index==matched,started=False)
+
+def _seed_verify(tm,rid,folder,data,register=False):
+    import os,re,stat
+    from contextlib import ExitStack,closing
+    from .filecore.services.external_root_access import _descriptor_mount_id,verify_external_file
+    if not re.fullmatch('Importacao-[0-9a-f]{20}',folder):raise ValueError('Selecione uma importação')
+    m=tm.inspect(data)
+    if m['total']>5*1024**3 or len(m['files'])>128:raise ValueError('Limite do laboratório excedido')
+    info=tm.BencodeReader(data).parse()[b'info']
+    for name in m['files']:
+        if len(tm._reuse_parts(name))>12:raise ValueError('Estrutura excede o limite')
+    preview=tm.reuse_preview(data,rid,'manual',folder,'parent')['preview']
+    if preview['same_size_files']!=preview['file_count'] or preview['part_files']:
+        raise ValueError('Confira os nomes, a estrutura e o tamanho dos arquivos.')
+    with tm.root_directory(rid) as (path,root),ExitStack() as outer:
+        mount=_descriptor_mount_id(root)
+        def guard(fd):
+            if _descriptor_mount_id(fd)!=mount:raise PermissionError()
+            if rid!='torrents':verify_external_file(rid,root,fd)
+            if not os.path.samestat(path.lstat(),os.fstat(root)):raise PermissionError()
+        def sub(parent,name,stack):
+            d=os.open(name,tm.storage.DIR_FLAGS,dir_fd=parent)
+            stack.callback(os.close,d);guard(d)
+            return d
+        batch=sub(root,folder,outer)
+        def snapshot():
+            if not os.path.samestat(os.fstat(batch),(path/folder).lstat()):raise PermissionError()
+            stamps={}
+            seen=tm._reuse_scan(batch,m['files'],guard,stamps)
+            if seen!=m['files']:raise ValueError('Os arquivos da importação mudaram.')
+            return stamps
+        before=snapshot()
+        def sources():
+            for name,size in m['files'].items():
+                parts=name.split('/')
+                with ExitStack() as stack:
+                    parent=batch
+                    for part in parts[:-1]:parent=sub(parent,part,stack)
+                    fd=os.open(parts[-1],os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=parent)
+                    stack.callback(os.close,fd)
+                    def check():
+                        guard(fd);s=os.fstat(fd)
+                        if (not stat.S_ISREG(s.st_mode) or s.st_nlink!=1 or
+                           (s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)!=before[name]):
+                            raise PermissionError()
+                    check()
+                    with os.fdopen(fd,'rb',closefd=False) as f:yield f,size
+                    check()
+        with closing(sources()) as src:
+            result=_seed_pieces(src,info[b'piece length'],info[b'pieces'])
+        if snapshot()!=before:raise PermissionError()
+        if register:
+            if not result['complete']:raise ValueError('Conteúdo divergente. Cadastro bloqueado.')
+            def validate_source(child):
+                guard(child)
+                if not os.path.samestat(os.fstat(child),os.fstat(batch)) or snapshot()!=before:
+                    raise PermissionError('Importação alterada')
+            return tm.add(data,rid,expected_hash=m['hash'],seed_binding=(folder,validate_source))
+    return dict(success=True,files=len(m['files']),**result)
+
+@files_bp.post('/seed-register')
+@files_bp.post('/seed-verify')
+def seed_verify():
+    from .auth_routes import is_valid_session,validate_csrf
+    from . import torrent_manager_beta as tm
+    from .filecore.services.uploads import upload_slot
+    if (request.headers.get('Origin')!='http://'+request.host or
+        request.headers.get('X-Home-Server-Action')!='1' or not is_valid_session() or not validate_csrf()):
+        return file_error('Sessão ou origem inválida',403)
+    if request.mimetype!='application/octet-stream' or not 0<(request.content_length or 0)<=2097152:
+        return file_error('Escolha um .torrent v1 de até 2 MiB.',400)
+    request.max_content_length=2097152
+    data=request.get_data(cache=False)
+    if not upload_slot.acquire(blocking=False):return file_error('Outra transferência em andamento',409)
+    try:
+        register=request.path.endswith('/seed-register')
+        if register and request.args.get('confirm')!='inplace':return file_error('Confirmação necessária',400)
+        return jsonify(_seed_verify(tm,request.args.get('root',''),request.args.get('folder',''),data,register))
+    except FileExistsError:return file_error('Esse torrent já tem cadastro ou pasta reservada. Confira Torrents.',409)
+    except ValueError as exc:return file_error(str(exc)[:160],400)
+    except Exception as e:
+        import traceback
+        last=traceback.extract_tb(e.__traceback__)[-1]
+        return file_error(f'Verificação interrompida · {type(e).__name__} · {last.name} L{last.lineno}',409)
+    finally:upload_slot.release()
+
+
+_import_plans={}
+
+def _import_remove(tm,rid,path,token,owner):
+    import os,stat,time,re,secrets,hashlib
+    from .filecore.services.external_root_access import verify_external_file
+    from .retained_files_beta import idle
+    if not isinstance(path,str) or not isinstance(rid,str):raise ValueError()
+    parts=tm._reuse_parts(path)
+    if len(parts)!=2 or not re.fullmatch('Importacao-[0-9a-f]{20}',parts[0]):raise ValueError()
+    folder,name=parts
+    if rid!='torrents':tm.external_id(rid)
+    with tm.service._guard:
+        idle()
+        now=time.monotonic()
+        for k,v in list(_import_plans.items()):
+            if v[0]<=now:_import_plans.pop(k,None)
+        old=None
+        if token is not None:
+            if not isinstance(token,str) or len(token)>100:raise ValueError()
+            old=_import_plans.pop(token,None)
+            if not old or old[1:4]!=(owner,rid,path):raise PermissionError()
+        with tm.root_directory(rid) as (base,root):
+            target=base/folder
+            with tm.open_child(rid,base,root,folder,None) as d:
+                def check():
+                    if not os.path.samestat(os.fstat(root),base.lstat()) or not os.path.samestat(os.fstat(d),target.lstat()):
+                        raise PermissionError()
+                    if rid!='torrents':verify_external_file(rid,root,d)
+                check()
+                for f in tm._registry_dir.glob('*.json'):
+                    if re.fullmatch('[0-9a-f]{40}',f.stem):
+                        r=tm.load_record(f.stem)
+                        if r.get('root_id','torrents')==rid and r.get('import_folder')==folder:
+                            raise PermissionError()
+                dest=str(target).casefold()
+                for t in tm.inventory():
+                    loc=t['download_dir'].casefold().rstrip('/')
+                    if not loc or loc==dest or loc.startswith(dest+'/') or dest.startswith(loc+'/'):raise PermissionError()
+                def fingerprint():
+                    check()
+                    if tm.DIRECTORY_MARKER in os.listdir(d) or name not in os.listdir(d):raise PermissionError()
+                    s=os.stat(name,dir_fd=d,follow_symlinks=False)
+                    if not stat.S_ISREG(s.st_mode) or s.st_nlink!=1 or s.st_size>5*1024**3:raise PermissionError()
+                    return (os.fstat(d).st_dev,os.fstat(d).st_ino,s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+                stamp=fingerprint()
+                fd=os.open(name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=d)
+                try:
+                    if rid!='torrents':verify_external_file(rid,root,fd)
+                    s=os.fstat(fd)
+                    if not stat.S_ISREG(s.st_mode) or (s.st_dev,s.st_ino)!=stamp[2:4]:raise PermissionError()
+                    digest=hashlib.sha256()
+                    remaining=stamp[4]
+                    while remaining:
+                        b=os.read(fd,min(remaining,262144))
+                        if not b:raise PermissionError()
+                        digest.update(b);remaining-=len(b)
+                    if os.read(fd,1) or stamp!=fingerprint():raise PermissionError()
+                    sha=digest.hexdigest()
+                    if old is None:
+                        if len(_import_plans)>=64:raise PermissionError()
+                        key=secrets.token_hex(24)
+                        _import_plans[key]=(time.monotonic()+120,owner,rid,path,stamp,sha)
+                        return dict(success=True,token=key,sha256=sha,bytes=stamp[4])
+                    if old[4:]!=(stamp,sha) or old[0]<=time.monotonic() or stamp!=fingerprint():raise PermissionError()
+                    os.unlink(name,dir_fd=d)
+                finally:os.close(fd)
+                identity=os.fstat(d)
+            try:
+                if os.path.samestat(identity,target.lstat()) and os.path.samestat(os.fstat(root),base.lstat()):
+                    os.rmdir(folder,dir_fd=root)
+            except OSError:pass
+    return dict(success=True,message='Arquivo selecionado excluído.')
+
+@files_bp.post('/import-delete/<step>')
+def import_delete(step):
+    from .auth_routes import is_valid_session,validate_csrf
+    from . import torrent_manager_beta as tm
+    from .filecore.services.uploads import upload_slot
+    if (request.headers.get('Origin')!='http://'+request.host or
+        request.headers.get('X-Home-Server-Action')!='1' or not is_valid_session() or not validate_csrf()):
+        return file_error('Sessão ou origem inválida',403)
+    data=request.get_json(silent=True)
+    if step not in ('prepare','execute') or not isinstance(data,dict) or (step=='execute' and not data.get('token')):
+        return file_error('Confirmação necessária',400)
+    if not upload_slot.acquire(blocking=False):return file_error('Outra transferência em andamento',409)
+    try:
+        return jsonify(_import_remove(tm,data.get('root'),data.get('path'),data['token'] if step=='execute' else None,request.headers['X-CSRF-Token']))
+    except Exception:
+        return file_error('Exclusão não confirmada. Confira o volume, a seleção e os vínculos com torrents. Atualize a lista.',409)
+    finally:upload_slot.release()

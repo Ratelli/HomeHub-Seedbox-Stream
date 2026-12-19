@@ -52,7 +52,7 @@ function updateHardwareCPU(cpu) {
 
         frequency.textContent = core.online === false
             ? "Offline"
-            : formatUnit(core.current_mhz, "MHz", 1);
+            : core.current_mhz == null ? "Indisponível" : formatUnit(core.current_mhz, "MHz", 1);
 
         const progress = document.createElement("div");
         progress.className = "progress";
@@ -61,7 +61,7 @@ function updateHardwareCPU(cpu) {
         fill.className = "progress-fill";
 
         const percent = (
-            core.online &&
+            core.online !== false &&
             core.current_mhz != null &&
             core.max_mhz > 0
         )
@@ -86,6 +86,8 @@ function updateHardwareCPU(cpu) {
         status.className = core.online === null
             ? "" : core.online ? "text-green" : "text-red";
 
+        if (core.current_mhz == null || !core.max_mhz) progress.style.display = "none";
+        if (!core.max_mhz) maximum.textContent = "Máx. indisponível";
         progress.appendChild(fill);
 
         card.append(
@@ -116,7 +118,7 @@ function updateHardwareMemory(memory) {
 
     setText(
         "hw-memory-total",
-        formatUnit(memory?.total_gib, "GiB")
+        memory?.suspect ? "Não confiável" : formatUnit(memory?.total_gib, "GiB")
     );
 
     setText(

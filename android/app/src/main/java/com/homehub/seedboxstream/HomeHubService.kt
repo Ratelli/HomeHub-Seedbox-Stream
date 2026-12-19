@@ -58,6 +58,7 @@ class HomeHubService : Service() {
     private var instanceGeneration = 0
     private var terminal: Pair<Phase, String>? = null
     private var operationSerial = 0
+    private val resultHandler = Handler(Looper.getMainLooper())
     private val recoveryHandler = Handler(Looper.getMainLooper())
 
     private fun runPreferences() = getSharedPreferences("homehub_settings", MODE_PRIVATE)
@@ -83,7 +84,7 @@ class HomeHubService : Service() {
         return if (Build.VERSION.SDK_INT >= 30) {
             android.os.Environment.isExternalStorageManager()
         } else {
-            android.os.Environment.isExternalStorageLegacy() &&
+            (Build.VERSION.SDK_INT < 29 || android.os.Environment.isExternalStorageLegacy()) &&
                 checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED &&
                 checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
@@ -110,14 +111,15 @@ class HomeHubService : Service() {
         generation++
         instanceGeneration = generation
 
-        val channel = NotificationChannel(
-            CHANNEL,
-            "Servidor HomeHub",
-            NotificationManager.IMPORTANCE_LOW
-        )
-
-        getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(channel)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(
+                CHANNEL,
+                "Servidor HomeHub",
+                NotificationManager.IMPORTANCE_LOW
+            )
+            getSystemService(NotificationManager::class.java)
+                .createNotificationChannel(channel)
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -175,7 +177,11 @@ class HomeHubService : Service() {
                 PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = Notification.Builder(this, CHANNEL)
+        val builder = (if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(this, CHANNEL)
+        } else {
+            Notification.Builder(this)
+        })
             .setSmallIcon(R.drawable.ic_homehub_notification)
             .setContentTitle("HomeHub")
             .setContentText(message)
@@ -241,11 +247,11 @@ class HomeHubService : Service() {
                         0
                     }
 
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification(status),
-                        type
-                    )
+                    if (Build.VERSION.SDK_INT >= 29) {
+                        startForeground(NOTIFICATION_ID, notification(status), type)
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification(status))
+                    }
 
                     foreground = true
                     check(persistRunState(true, recovering)) { "Could not persist server run state" }
@@ -349,7 +355,7 @@ class HomeHubService : Service() {
                 Log.e("HomeHubService", "Operation failed", error)
             }
 
-            mainExecutor.execute {
+            resultHandler.post {
 
                 if (!destroyed && generation == instanceGeneration &&
                     operation == operationSerial) {
@@ -432,7 +438,7 @@ class HomeHubService : Service() {
                     Log.e("HomeHubService", "Shutdown failed", error)
                 }
 
-                mainExecutor.execute {
+                resultHandler.post {
 
                     try {
                         releaseLock()

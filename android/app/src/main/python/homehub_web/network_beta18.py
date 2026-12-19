@@ -1,4 +1,34 @@
 from ipaddress import IPv4Interface
+import re
+
+
+def lan_interface(context):
+    """Return the active IPv4 Wi-Fi/Ethernet interface or None, fail closed."""
+    try:
+        manager = context.getSystemService('connectivity')
+        network = manager.getActiveNetwork()
+        if network is None: return None
+        caps = manager.getNetworkCapabilities(network)
+        # Android NetworkCapabilities: WIFI=1, ETHERNET=3, VPN=4.
+        if caps is None or caps.hasTransport(4) or not (caps.hasTransport(1) or caps.hasTransport(3)):
+            return None
+        props = manager.getLinkProperties(network)
+        if props is None: return None
+        name = str(props.getInterfaceName())
+        if name in ('lo','None','null','--') or not re.fullmatch(r'[A-Za-z0-9_.-]{1,32}',name):
+            return None
+        addresses = props.getLinkAddresses()
+        for i in range(addresses.size()):
+            link = addresses.get(i)
+            try:
+                addr = IPv4Interface(str(link.getAddress().getHostAddress())+'/'+str(link.getPrefixLength())).ip
+            except ValueError:
+                continue
+            if not (addr.is_loopback or addr.is_unspecified or addr.is_link_local or addr.is_multicast):
+                return name if network.equals(manager.getActiveNetwork()) else None
+    except Exception:
+        pass
+    return None
 
 
 def network_info(context):

@@ -63,7 +63,8 @@ def annotate(root, data):
         return data
     for entry in data['entries']:
         entry['retained_delete'] = False
-    if not m.service._guard.acquire(blocking=False):
+        entry['import_delete']=False
+    if not m.service._guard.acquire(timeout=1.0):
         return data
     try:
         m.check_live()
@@ -76,6 +77,26 @@ def annotate(root, data):
                 raise PermissionError('Inventario divergente')
             hashes.add(t['hash_string'])
             destinations.append(r['directory'].casefold().rstrip('/'))
+        import re
+        bound=set()
+        if any(e.get('path','').startswith('Importacao-') for e in data['entries']):
+            for f in m._registry_dir.glob('*.json'):
+                if re.fullmatch('[a-f0-9]{40}',f.stem):
+                    r=m.load_record(f.stem)
+                    if r.get('root_id','torrents')==root and r.get('import_folder'):
+                        bound.add(r['import_folder'])
+            base=m.expected_root(root)
+            for e in data['entries']:
+                rel=e.get('path','')
+                if (e.get('type')!='file' or not re.fullmatch(r'Importacao-[a-f0-9]{20}/[^/]+',rel)
+                    or e.get('torrent_ids')!=[] or data.get('torrent_protection_available') is not True
+                    or e.get('torrent_protection') not in ('protected','unlinked')):continue
+                folder=rel.split('/')[0]
+                target=str(base/folder).casefold().rstrip('/')
+                if folder in bound or any(p==target or p.startswith(target+'/') or target.startswith(p+'/') for p in destinations):
+                    e['import_bound']=True
+                else:
+                    e['import_delete']=True
         candidates = {}
         for entry in data['entries']:
             try:
@@ -99,6 +120,7 @@ def annotate(root, data):
         data['torrent_protection_available'] = False
         for entry in data['entries']:
             entry['retained_delete'] = False
+            entry['import_delete'] = False
     finally:
         m.service._guard.release()
     return data

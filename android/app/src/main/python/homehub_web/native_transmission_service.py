@@ -32,7 +32,7 @@ _destination_events = deque(maxlen=64)
 # Versioned, private preferences. All fields are explicitly allowlisted.
 DEFAULT_PROFILE = {
     'peer_port': 51413, 'speed_limit_down': 4000, 'speed_limit_down_enabled': True,
-    'speed_limit_up': 15000, 'speed_limit_up_enabled': False,
+    'speed_limit_up': 20000, 'speed_limit_up_enabled': True,
     'peer_limit_global': 30, 'peer_limit_per_torrent': 10,
     'port_forwarding_enabled': False, 'dht_enabled': False, 'pex_enabled': False,
     'utp_enabled': False,
@@ -64,9 +64,13 @@ def _read_profile():
     if not _profile_path.is_file() or _profile_path.stat().st_size>8192:
         raise PermissionError('Arquivo de preferencias invalido')
     stored=json.loads(_profile_path.read_text(encoding='utf-8'))
-    if not isinstance(stored,dict) or set(stored)!={'schema','values'} or type(stored['schema']) is not int or stored['schema']!=1:
+    if not isinstance(stored,dict) or set(stored)!={'schema','values'} or type(stored['schema']) is not int or stored['schema'] not in (1,2):
         raise ValueError('Formato de preferencias desconhecido')
-    return validate_profile(stored['values'])
+    saved=validate_profile(stored['values'])
+    # Only replace the exact old factory profile. Explicit saves use schema 2.
+    if stored['schema']==1 and saved==dict(DEFAULT_PROFILE,speed_limit_up=15000,speed_limit_up_enabled=False):
+        return dict(DEFAULT_PROFILE)
+    return saved
 
 def _network_profile(p):
     return {'peer_port':p['peer_port'],'peer_port_random_on_start':False,
@@ -169,7 +173,7 @@ def save_profile(data):
             _set_session_profile(p,old)
             _confirm_live_profile(p)
             _sync_torrent_profile(p,hashes)
-            _write_json(_profile_path,{'schema':1,'values':p})
+            _write_json(_profile_path,{'schema':2,'values':p})
         except Exception as exc:
             record_guard('transmission_profile_apply_failed_'+type(exc).__name__)
             try:
@@ -178,7 +182,7 @@ def save_profile(data):
                 _confirm_live_profile(old)
                 _sync_torrent_profile(old,hashes)
                 if _read_profile()!=old_saved:
-                    _write_json(_profile_path,{'schema':1,'values':old_saved})
+                    _write_json(_profile_path,{'schema':2,'values':old_saved})
                 _active_profile=dict(old)
                 record_guard('transmission_profile_rollback_confirmed')
             except Exception as rollback:
@@ -249,7 +253,14 @@ def _rpc_impl(method, params=None, authenticated=True, *, timeout=None):
         try:
             conn.request('POST', '/transmission/rpc', data, headers)
             response = conn.getresponse()
-            body = response.read(1048577)
+            response_limit = 1048576
+            # Only a single explicit torrent can request a larger detail response.
+            ids = (params or {}).get('ids')
+            if (method == 'torrent_get' and set((params or {}).get('fields', ())) & {'files','file_stats'}
+                    and isinstance(ids,list) and len(ids)==1 and isinstance(ids[0],str)
+                    and re.fullmatch('[0-9a-f]{40}',ids[0])):
+                response_limit = 8*1024**2
+            body = response.read(response_limit + 1)
             if response.status == 401:
                 raise PermissionError('RPC authentication rejected')
             if response.status == 409:
@@ -259,7 +270,7 @@ def _rpc_impl(method, params=None, authenticated=True, *, timeout=None):
                 continue
             if response.status != 200:
                 raise RuntimeError('RPC HTTP '+str(response.status))
-            if len(body) > 1048576:
+            if len(body) > response_limit:
                 raise RuntimeError('RPC response invalid')
             result = json.loads(body)
             error = result.get('error') if isinstance(result, dict) else None
@@ -553,7 +564,10 @@ def restore_startup_location(h, expected):
     # Not a public RPC or web route. Called under startup's mutation lock.
     global _location_recovery
     if not isinstance(h,str) or not re.fullmatch('[0-9a-f]{40}',h) or not isinstance(expected,str) or not expected.startswith('/') or not expected.endswith('/hh-'+h):
-        raise PermissionError('Invalid recovery target')
+        from . import torrent_manager_beta as tm
+        record=tm.load_record(tm.valid_hash(h))
+        if 'import_folder' not in record or expected!=record['directory']:
+            raise PermissionError('Invalid recovery target')
     with _guard:
         if _location_recovery is not None:raise RuntimeError('Recovery already in progress')
         _location_recovery={'ids':[h],'location':expected,'move':False}
@@ -600,7 +614,7 @@ def validate_torrent_set(params):
     file_keys={'files_wanted','files_unwanted','priority_low','priority_normal','priority_high'}
     if len(values)==1 and set(values)<=file_keys:
         indices=next(iter(values.values()))
-        if isinstance(indices,list) and len(indices)==1 and type(indices[0]) is int and 0<=indices[0]<512:
+        if isinstance(indices,list) and len(indices)==1 and type(indices[0]) is int and 0<=indices[0]<4096:
             return
     if set(values)=={'download_limit','download_limited','upload_limit','upload_limited'}:
         if (type(values['download_limited']) is bool and type(values['upload_limited']) is bool

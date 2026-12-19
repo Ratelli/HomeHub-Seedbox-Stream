@@ -149,7 +149,14 @@ def get_auth_generation():
     )
 
 
-def verify_admin(username, password):
+def same_username(value, stored):
+    # Registration permits ASCII identifiers only. Never fold a password.
+    return (isinstance(value, str) and isinstance(stored, str)
+            and value.isascii() and stored.isascii()
+            and value.lower() == stored.lower())
+
+
+def verify_admin(username, password, *, with_identity=False):
 
     if not isinstance(username, str):
         return None
@@ -168,11 +175,12 @@ def verify_admin(username, password):
     )
 
     if (
-        username == config["username"]
+        same_username(username, config["username"])
         and valid_password
     ):
 
-        return auth_generation(config)
+        generation = auth_generation(config)
+        return (generation, config["username"]) if with_identity else generation
 
     return None
 
@@ -207,7 +215,7 @@ def change_admin_password(
         )
 
         if (
-            username != config["username"]
+            not same_username(username, config["username"])
             or not valid_password
         ):
 

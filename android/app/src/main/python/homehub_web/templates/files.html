@@ -52,9 +52,44 @@ Arquivos | HomeHub
 </div>
 
 <div id="hh201-internal-roots" class="hh201-volume-roots"></div></section>
-<section class="card section-card hh20-capacity"><h2>Armazenamento externo (microSD)</h2>
+<section class="card section-card hh20-capacity"><h2>Armazenamento externo</h2>
 <div id="hh20-file-external" class="hh201-external"><p>Consultando armazenamento...</p></div>
 <div id="hh201-external-roots" class="hh201-volume-roots"></div></section></div>
+<style>
+#seed-panel .seed-heading,#seed-panel .seed-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#seed-panel .seed-heading{justify-content:space-between;margin:0 0 12px}
+#seed-panel h2{margin:0}
+#seed-panel .seed-limit{color:var(--muted);font-size:12px}
+#seed-panel select,#seed-panel button{height:38px;border-radius:8px;padding:0 13px;font:inherit;font-size:13px;max-width:100%;min-width:0;cursor:pointer}
+#seed-panel select{background:var(--background);color:var(--text);border:1px solid var(--border);color-scheme:dark;flex:0 1 315px}
+#seed-panel button{display:inline-flex;align-items:center;justify-content:center;gap:7px;color:var(--blue);border:1px solid var(--blue);background:transparent;font-weight:600}
+#seed-panel button svg{width:17px;height:17px;margin:0}
+#seed-panel #seed-one{color:#0e1521;background:var(--blue)}
+#seed-panel button:disabled{opacity:.5;cursor:default}
+#seed-panel button:enabled:hover{background:#254168;color:white}
+#seed-panel :focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+#seed-panel #seed-log{margin:12px 0 0;padding:10px 12px;background:var(--background);border-radius:8px;color:var(--muted);font-size:13px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+#seed-panel #seed-log[data-state="error"]{color:var(--red)}
+#seed-panel #seed-log[data-state="ok"]{color:var(--green)}
+#seed-panel details{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:8px}
+#seed-panel summary{cursor:pointer;color:var(--blue)}
+@media(max-width:720px){ #seed-panel select,#seed-panel button{flex:1 1 100%;width:100%}}
+</style>
+<section class="card section-card" id="seed-panel">
+<div class="seed-heading"><h2>Importar para Torrents</h2><span class="seed-limit">Até 5 GiB e 128 arquivos por envio</span></div>
+<div class="seed-controls">
+<select id="seed-root" aria-label="Destino em Torrents"></select>
+<input hidden id="seed-files" type="file" multiple>
+<input hidden id="seed-dir" type="file" webkitdirectory multiple>
+<input hidden id="seed-meta" type="file" accept=".torrent">
+<button type="button" id="seed-one">{{ icon("upload", 17) }} Enviar arquivos</button>
+<button type="button" id="seed-tree">{{ icon("folder", 17) }} Enviar pasta</button>
+<button type="button" disabled id="seed-preview">{{ icon("refresh", 17) }} Verificar peças</button>
+<button type="button" hidden id="seed-register" style="display:none">Preparar seed</button>
+</div>
+<p id="seed-log" role="status">Escolha o destino. Cada envio cria uma pasta nova. Mantenha o Transmission ligado.</p>
+<details hidden id="seed-details"><summary>Detalhes da gravação</summary><div id="seed-info"></div></details>
+</section>
 <section class="card section-card"
          id="upload-section">
 
@@ -793,7 +828,7 @@ Envios sequenciais, sem sobrescrever arquivos. Mantenha esta página aberta.
 
 {% block scripts %}
 
-<script src="{{ url_for('static', filename='js/files.js') }}?v=2011">
+<script src="{{ url_for('static', filename='js/files.js') }}?v=2305">
 </script>
 
 <script src="{{ url_for('static', filename='js/uploads.js') }}">

@@ -1,6 +1,170 @@
 (() => {
 
     let roots = [];
+    const seedEl=id=>document.getElementById('seed-'+id);
+    let seedLast=null, seedBusy=false,seedReady=null;
+    function seedReset(){
+        seedReady=null;seedEl('register').hidden=true;seedEl('register').style.display='none';
+    }
+    let seedSelectionKey='';
+    function seedSync(){
+        const selected=selectedEntries.size===1?visibleEntries.find(e=>selectedEntries.has(e.path)):null;
+        const key=JSON.stringify([current?.root,current?.path,selectedEntries.size,selected?.path]);
+        if(seedSelectionKey===key)return;
+        seedSelectionKey=key;
+        if(!selectedEntries.size && !seedLast?.fromList)return;
+        seedReset();seedLast=null;seedEl('details').hidden=true;
+        seedLog.dataset.state='';
+        const folder=selected?.path.split('/')[0];
+        if(selected && current && retainedRoot(current.root) && !current.path &&
+           /^Importacao-[0-9a-f]{20}$/.test(folder) && selected.path.includes('/')){
+            seedEl('root').value=current.root;
+            seedLast={root:current.root,folder,msg:selected.name,fromList:true};
+            seedLog.textContent='Importação selecionada · '+selected.name+' · Clique em Verificar peças.';
+        }else{
+            seedLog.textContent='Marque uma única importação em Torrents para verificar as peças.';
+        }
+        seedLock(seedBusy);
+    }
+    function seedRoots(items){
+        if(seedBusy)return;
+        const select=seedEl('root'), prior=select.value;
+        select.replaceChildren(new Option('Escolha o destino',''));
+        for(const r of items)if(r.available && (r.id==='torrents'||r.id.startsWith('torrents-external-')))
+            select.add(new Option(r.id==='torrents'?'Interno · Torrents':'Externo · '+r.id.slice(18)+' · Torrents',r.id));
+        select.value=prior;
+    }
+    function seedLock(flag){
+        seedBusy=flag;
+        if(current&&importedFile())element("files-delete").disabled=flag||loading||creatingFolder||retainedBusy;
+        for(const k of ['one','tree','root'])seedEl(k).disabled=flag;
+        seedEl('preview').disabled=flag||!seedLast;
+    }
+    function seedUpload(url,body){
+        return new Promise((resolve,reject)=>{
+            const xhr=new XMLHttpRequest();
+            xhr.open('POST',url);
+            xhr.responseType='json';
+            xhr.setRequestHeader('Content-Type','application/octet-stream');
+            xhr.setRequestHeader('X-CSRF-Token',getCsrfToken());
+            xhr.setRequestHeader('X-Home-Server-Action','1');
+            xhr.upload.onprogress=e=>{
+                seedLog.textContent=e.loaded>=body.size?'Envio concluído. Conferindo a gravação no volume…':
+                    'Enviando · '+Math.floor(100*e.loaded/body.size)+'%';
+            };
+            xhr.onload=()=>{
+                const d=xhr.response;
+                if(xhr.status===201 && d?.success)resolve(d);
+                else reject(Error(d?.message||'Envio não confirmado. Confira o destino antes de repetir.'));
+            };
+            xhr.onerror=xhr.onabort=xhr.ontimeout=()=>reject(Error('Conexão interrompida. Confira o destino antes de repetir.'));
+            xhr.send(body);
+        });
+    }
+    async function seedPost(url,body){
+        const res=await fetch(url,{method:'POST',body,headers:{'Content-Type':'application/octet-stream','X-CSRF-Token':getCsrfToken(),'X-Home-Server-Action':'1'}});
+        const data=await res.json();
+        if(!res.ok||!data.success)throw Error(data.message||'Envio recusado');
+        return data;
+    }
+    const seedLog=seedEl('log');
+    seedEl('root').onchange=()=>{if(seedLast?.fromList)clearSelection();seedReset();seedLast=null;seedEl('details').hidden=true;seedLog.dataset.state='';seedLock(false);seedLog.textContent='Selecione arquivos ou uma pasta.'};
+    for(const [btn,key] of [['one','files'],['tree','dir']]){
+        const input=seedEl(key);
+        seedEl(btn).onclick=()=>{
+            if(!seedEl('root').value){seedLog.textContent='Escolha o destino primeiro.';return}
+            input.value='';input.click();
+        };
+        input.onchange=async()=>{
+            const files=Array.from(input.files),root=seedEl('root').value;
+            if(seedBusy||!root||!files.length)return;
+            const size=files.reduce((n,f)=>n+f.size,0);
+            if(files.length>128||size>5368709120){seedLog.textContent='Limite de 128 arquivos e 5 GiB por lote.';return}
+            if(!confirm('Enviar '+files.length+' arquivo(s) para '+seedEl('root').selectedOptions[0].text+'?'))return;
+            seedReset();seedLast=null;seedLog.dataset.state='';seedEl('details').hidden=true;seedLock(true);seedLog.textContent='Enviando e conferindo a gravação…';
+            try{
+                const head=new TextEncoder().encode(JSON.stringify(files.map(f=>[f.webkitRelativePath||f.name,f.size])));
+                if(head.length>65536)throw Error('Lista de nomes muito grande.');
+                const len=new ArrayBuffer(4);new DataView(len).setUint32(0,head.length);
+                seedLog.textContent='Conferindo espaço livre e limite do volume…';
+                const pre=await seedPost('/api/files/seed-preflight?'+new URLSearchParams({root}),new Blob([len,head]));
+                if(pre.bytes!==size)throw Error('Tamanho divergente.');
+                seedLog.textContent='Enviando · 0%';
+                const d=await seedUpload('/api/files/seed-import?'+new URLSearchParams({root}),new Blob([len,head,...files]));
+                const msg='Torrents · '+d.bytes+' bytes · leitura conferida'+(files.length===1?' · SHA-256 '+Object.values(d.sha256)[0]:'');
+                if(files.length===1&&files[0].name==='HomeHub-N.bin'&&Object.values(d.sha256)[0]!=='fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83')throw Error('SHA-256 do teste divergente.');seedEl('details').hidden=false;
+                seedEl('info').textContent=msg;
+                seedLast={root,folder:d.folder,msg};seedLog.dataset.state='ok';
+                seedLog.textContent='Gravação conferida. Clique em Verificar peças e selecione o .torrent.';
+            }catch(e){seedLog.dataset.state='error';seedLog.textContent=e.message}
+            finally{seedLock(false)}
+        };
+    }
+    seedEl('preview').onclick=()=>{seedReset();seedEl('meta').value='';seedEl('meta').click()};
+    seedEl('meta').onchange=async()=>{
+        const f=seedEl('meta').files[0];if(!f||!seedLast||seedBusy)return;
+        seedLock(true);
+        try{
+            const chosen=seedLast;const {root,folder,msg}=chosen;
+            seedLog.dataset.state='';seedLog.textContent='Verificando o conteúdo das peças…';
+            const d=await seedPost('/api/files/seed-verify?'+new URLSearchParams({root,folder}),f);
+            if(chosen!==seedLast)return;
+            if(d.complete){
+                seedReady={root,folder,f};seedEl('register').hidden=false;seedEl('register').style.display='inline-flex';
+            }
+            seedLog.dataset.state=d.complete?'ok':'error';
+            seedLog.textContent=d.matched+'/'+d.pieces+' peças válidas · '+d.verified_bytes+' bytes confirmados. '+(d.complete?'Conteúdo íntegro.':'Conteúdo divergente.')+' Torrent não iniciado.';
+        }catch(e){seedLog.dataset.state='error';seedLog.textContent=e.message}
+        finally{seedLock(false)}
+    };
+    seedEl('register').onclick=async()=>{
+        if(!seedReady||seedBusy)return;
+        const {root,folder,f}=seedReady;
+        if(!confirm('Usar os arquivos desta importação no local atual, sem duplicá-los? O Transmission verificará as peças com o torrent pausado. O envio exige confirmação separada.'))return;
+        seedReset();seedLock(true);seedLog.dataset.state='';
+        seedLog.textContent='Conferindo os arquivos no local e cadastrando no Transmission…';
+        try{
+            const d=await seedPost('/api/files/seed-register?'+new URLSearchParams({root,folder,confirm:'inplace'}),f);
+            if(d.started!==false||!d.verifying)throw Error('Cadastro não confirmado.');
+            seedLog.dataset.state='ok';
+            seedLog.textContent='Verificação solicitada ao Transmission. Abra Torrents e aguarde a confirmação antes de retomar.';
+        }catch(e){seedLog.dataset.state='error';seedLog.textContent=e.message+' Consulte Torrents antes de repetir.'}
+        finally{seedLock(false)}
+    };
+    function importedFile(){
+        if(!current||!retainedRoot(current.root)||current.path||selectedEntries.size!==1)return null;
+        return visibleEntries.find(e=>selectedEntries.has(e.path)&&e.type==='file'&&
+           /^Importacao-[a-f0-9]{20}\/[^/]+$/.test(e.path)&&e.import_delete===true && !e.torrent_ids?.length);
+    }
+    async function removeImport(){
+        const e=importedFile();if(!e||loading||seedBusy||retainedBusy)return;
+        const root=current.root,path=e.path;
+        async function post(step,token){
+            const res=await fetch('/api/files/import-delete/'+step,{method:'POST',credentials:'same-origin',
+                headers:{'Content-Type':'application/json','X-CSRF-Token':getCsrfToken(),'X-Home-Server-Action':'1'},
+                body:JSON.stringify({root,path,token})});
+            const data=await res.json();
+            if(!res.ok||!data.success)throw Error(data.message||'Confira a lista antes de repetir.');
+            return data;
+        }
+        retainedBusy=true;seedLock(true);updateSelectionControls();
+        try{
+            const plan=await post('prepare');
+            if(current?.root!==root||importedFile()?.path!==path)return;
+            const label=root==='torrents'?'Interno':root.slice(18);
+            if(!confirm(['Excluir definitivamente este arquivo, sem quarentena?',e.name,
+                'Volume '+label+' · Importação '+path.slice(11,19),
+                formatFileDate(e.modified_at)+' · '+formatFileSize(plan.bytes),'SHA-256 '+plan.sha256].join('\n')))return;
+            const result=await post('execute',plan.token);
+            window.alert(result.message);
+        }catch(err){window.alert(err.message)}
+        finally{
+            seedReset();seedLast=null;retainedBusy=false;seedLock(false);
+            if(current?.root===root)await loadDirectory(root,'',1);
+            else updateSelectionControls();
+        }
+    }
+
     let storageVolumes = [];
     let discoveryFailed = false;
     let current = null;
@@ -580,6 +744,7 @@
     }
 
     function updateSelectionControls() {
+        seedSync();
 
         const all = element("files-select-all");
 
@@ -631,8 +796,8 @@
 
         if (current && retainedRoot(current.root)) {
             const remove = element("files-delete");
-            remove.disabled = !managementAllowed || retainedBusy || retainedSelection().length===0;
-            remove.title = "Somente dados de um torrent removido e verificado por vez; exclusão definitiva.";
+            remove.disabled = !managementAllowed || retainedBusy || seedBusy || (!importedFile() && retainedSelection().length===0);
+            remove.title = importedFile() ? "Excluir arquivo importado sem vínculo" : "Somente dados de um torrent removido e verificado por vez; exclusão definitiva.";
         } else element("files-delete").title = "";
 
         const chosen = visibleEntries.find(e=>e.type==="directory" && selectedEntries.has(e.path));
@@ -670,7 +835,13 @@
 
     function renderProtection(entry, info) {
 
-        if (entry.retained_delete === true) {
+        if(entry.import_delete===true){
+            info.append(makeElement('small','files-protection-label unknown','Importação sem vínculo · Exclusão disponível'));
+        }else if(entry.import_bound){
+            info.append(makeElement('small','files-protection-label protected','Importação vinculada · Exclusão bloqueada'));
+        }else if(entry.path.startsWith('Importacao-') && entry.type==='file' && !entry.torrent_ids?.length){
+            info.append(makeElement('small','files-protection-label unknown','Confira o Transmission e clique em Atualizar'));
+        }else if (entry.retained_delete === true) {
             info.append(makeElement("small","files-protection-label unknown","Dados preservados — exclusão disponível após verificação"));
         } else if (entry.torrent_protection === "protected") {
 
@@ -841,7 +1012,26 @@
             );
 
             if (roots.find(r=>r.id===current.root)?.can_download) {
-                row.append(createDownloadLink(entry));
+                const download=createDownloadLink(entry);
+                const batch=entry.path.split('/')[0];
+                if((current.root==='torrents'||current.root.startsWith('torrents-external-')) &&
+                   !current.path && /^Importacao-[0-9a-f]{20}$/.test(batch) && entry.path.includes('/')){
+                    const box=document.createElement('div');
+                    box.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';
+                    const btn=document.createElement('button');
+                    btn.type='button';btn.className='upload-secondary-button';btn.textContent='Verificar peças';
+                    const rid=current.root;
+                    btn.onclick=()=>{
+                        if(seedBusy)return;
+                        if(current?.root!==rid)return;
+                        selectedEntries.clear();selectedEntries.add(entry.path);
+                        seedSelectionKey='';renderEntries();
+                        if(!seedLast||seedLast.folder!==batch)return;
+                        seedEl('panel').scrollIntoView({block:'center'});
+                        seedEl('preview').click();
+                    };
+                    box.append(btn,download);row.append(box);
+                }else row.append(download);
             }
 
             container.append(row);
@@ -1055,7 +1245,7 @@
 
             const data = await fetchJSON("/api/files/roots");
 
-            roots = data.roots;
+            roots = data.roots;seedRoots(roots);
 
             storageVolumes = Array.isArray(
                 data.storage_volumes?.volumes
@@ -1619,7 +1809,7 @@
         element("files-delete").addEventListener(
             "click",
             () => {
-                if (retainedRoot(current?.root)) deleteRetainedSelection();
+                if (importedFile()) removeImport(); else if (retainedRoot(current?.root)) deleteRetainedSelection();
                 else requestOperation("delete");
             }
         );

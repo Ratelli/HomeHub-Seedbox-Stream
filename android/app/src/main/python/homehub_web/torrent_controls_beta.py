@@ -45,6 +45,7 @@ def set_file(h,index,operation):
     with service._guard:
         manager.ensure_not_preparing(h)
         manager.check_live();t=manager.find(h)
+        if manager.load_record(h).get('reuse_pending'):raise PermissionError('Selecao bloqueada durante reaproveitamento')
         if t['status']!=0:raise ValueError('Pause o torrent primeiro')
         with manager.authorized(t):
             files=file_rows(h)

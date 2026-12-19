@@ -1,9 +1,20 @@
 import hashlib
 import os
 import subprocess
+import struct
 from pathlib import Path
 
-EXPECTED_SHA256 = "40cdcf6b3cdf6b7f13ffe8d70dc453452a1d741a5f77058adfed8984251e0354"
+def expected_native_hash(hashes):
+    # Only the two ABIs explicitly packaged and verified at build time are allowed.
+    # Pointer width identifies the current Python process, even on a 64-bit CPU
+    # running a 32-bit Android userspace. Never derive the expected hash from disk.
+    width = struct.calcsize('P')
+    if width not in (4, 8) or width not in hashes:
+        raise RuntimeError('Unsupported native runtime ABI')
+    return hashes[width]
+
+
+EXPECTED_SHA256 = expected_native_hash({4: "9b5dd85a0ea164a16822150833ea056dd02e6398ddf105c6d39cd1cc21fde451", 8: "5e84839aeebd16b397966ca65a446290546b312cd49df299f77bee23bae3cfb5"})
 
 
 def check_native(context):
@@ -31,7 +42,7 @@ def check_native(context):
         )
         output = completed.stdout.decode("utf-8", errors="replace").strip()
         result["output"] = output[:512]
-        if not output.startswith("transmission-daemon 4.1.5 (004527f8d1)"):
+        if "transmission-daemon 4.1.5 (004527f8d1)" not in output.splitlines():
             raise RuntimeError("Unexpected native version")
         result["status"] = "ok"
     except Exception as exc:

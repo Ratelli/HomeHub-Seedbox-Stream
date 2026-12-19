@@ -21,13 +21,14 @@ def permissions(ctx):
     if sdk >= 30:
         granted = bool(env.isExternalStorageManager())
         return granted, granted
-    legacy = bool(env.isExternalStorageLegacy())
+    legacy = sdk < 29 or bool(env.isExternalStorageLegacy())
     read = legacy and ctx.checkSelfPermission('android.permission.READ_EXTERNAL_STORAGE') == 0
     write = legacy and ctx.checkSelfPermission('android.permission.WRITE_EXTERNAL_STORAGE') == 0
     return read, write
 
 
 # A known backing filesystem is required before lifting the 4 GiB cap.
+# FUSE/fuseblk is a transport, not a filesystem identity.
 LARGE_FILE_SYSTEMS = frozenset({'f2fs', 'ext4', 'exfat', 'ntfs', 'ntfs3'})
 
 
@@ -61,6 +62,30 @@ def _mount_for(path, rows):
     return matches[0] if len(matches) == 1 else None
 
 
+FAT_FILE_SYSTEMS = frozenset({'vfat', 'msdos', 'fat', 'fat32'})
+BACKING_FILE_SYSTEMS = LARGE_FILE_SYSTEMS | FAT_FILE_SYSTEMS
+
+
+def _external_pair(uuid, path, rows):
+    if not isinstance(uuid, str) or not re.fullmatch(r'[A-Za-z0-9-]{1,64}', uuid):
+        return None
+    public = '/storage/' + uuid
+    backing = '/mnt/media_rw/' + uuid
+    if str(path) != public:
+        return None
+    # Reject stacked and nested mounts. An ancestor is not evidence.
+    public_rows = [r for r in rows if r[0] == public or r[0].startswith(public + '/')]
+    backing_rows = [r for r in rows if r[0] == backing or r[0].startswith(backing + '/')]
+    if len(public_rows) != 1 or len(backing_rows) != 1:
+        return None
+    p, b = public_rows[0], backing_rows[0]
+    if p[0] != public or b[0] != backing or p[1] != '/' or b[1] != '/':
+        return None
+    if (p[2], p[3]) not in {('fuse', '/dev/fuse'), ('sdcardfs', backing)}:
+        return None
+    return p, b
+
+
 def filesystem_from_mountinfo(uuid, path, text):
     if path is None:
         return None
@@ -71,6 +96,12 @@ def filesystem_from_mountinfo(uuid, path, text):
     if mount is None:
         return None
     point, mount_root, fs, source = mount
+    if uuid is not None and fs == 'fuse':
+        pair = _external_pair(uuid, path, rows)
+        # A named backing filesystem is enough, never infer from a UUID format.
+        if pair and pair[1][2] in BACKING_FILE_SYSTEMS:
+            return pair[1][2]
+        return None
     if fs != 'sdcardfs':
         # Never infer a storage filesystem from an unrelated ancestor mount.
         if point != str(path) and not (uuid is None and point == '/storage/emulated'):
@@ -83,25 +114,80 @@ def filesystem_from_mountinfo(uuid, path, text):
         backing = _mount_for('/data/media', rows)
         if backing is None or backing[0] != '/data' or backing[1] != '/':
             return None
-    else:
-        expected = '/mnt/media_rw/' + uuid
-        if point != '/storage/' + uuid or mount_root != '/' or source != expected:
-            return None
-        backing = _mount_for(expected, rows)
-        if backing is None or backing[0] != expected or backing[1] != '/':
-            return None
-    return backing[2]
+        return backing[2]
+    pair = _external_pair(uuid, path, rows)
+    return pair[1][2] if pair else None
 
 
-def filesystem(uuid, path=None):
+def _mount_signature(uuid, text):
+    # Keep the mount ID, device, source and mount flags, not just the filesystem name.
+    roots = ('/storage/' + uuid, '/mnt/media_rw/' + uuid)
+    result = []
+    for line in text.splitlines():
+        fields = line.split(' - ', 1)[0].split()
+        if len(fields) < 6:
+            raise ValueError('Mountinfo invalido')
+        point = _mount_field(fields[4])
+        if any(point == r or point.startswith(r + '/') for r in roots):
+            result.append(line)
+    return tuple(sorted(result))
+
+
+def _legacy_volume_fs(manager, uuid, device_id, public, backing):
+    # Android 7/8 AOSP VolumeInfo: read system-owned vold metadata only.
+    # It is a non-SDK interface, so vendors may omit or deny it. No bypass.
     try:
-        return filesystem_from_mountinfo(uuid, path, Path('/proc/self/mountinfo').read_text(encoding='utf-8'))
-    except (OSError, UnicodeError, ValueError):
+        volumes = manager.getVolumes()
+        if not 0 <= int(volumes.size()) <= 256:
+            return None
+        matches = []
+        for i in range(volumes.size()):
+            volume = volumes.get(i)
+            if str(volume.getFsUuid()) == uuid or str(volume.getId()) == device_id:
+                matches.append(volume)
+        if len(matches) != 1:
+            return None
+        v = matches[0]
+        if (str(v.getFsUuid()) != uuid or str(v.getId()) != device_id
+                or int(v.getType()) != 0 or v.isPrimary() or not v.isMountedReadable()
+                or str(v.getPath().getAbsolutePath()) != public
+                or str(v.getInternalPath().getAbsolutePath()) != backing):
+            return None
+        fs = str(v.fsType).lower()
+        # Only explicitly identified formats; never infer NTFS from fuseblk alone.
+        return fs if fs in BACKING_FILE_SYSTEMS else None
+    except Exception:
+        return None
+
+
+def filesystem(uuid, path=None, *, manager=None, sdk=None):
+    try:
+        mountinfo = Path('/proc/self/mountinfo')
+        first = mountinfo.read_text(encoding='utf-8')
+        fs = filesystem_from_mountinfo(uuid, path, first)
+        if fs in BACKING_FILE_SYSTEMS or uuid is None or manager is None or sdk not in (24, 25, 26, 27):
+            return fs
+        # A generic FUSE backing can be resolved only by positive system metadata.
+        pair = _external_pair(uuid, path, _mount_rows(first))
+        if not pair or pair[1][2] not in {'fuseblk', 'fuse'}:
+            return fs
+        source = pair[1][3]
+        match = re.fullmatch(r'/dev/block/vold/(public:[0-9]+,[0-9]+)', source)
+        if not match:
+            return fs
+        signature = _mount_signature(uuid, first)
+        identified = _legacy_volume_fs(manager, uuid, match[1], pair[0][0], pair[1][0])
+        # Reject a change/remount during the metadata lookup. No cached approval.
+        second = mountinfo.read_text(encoding='utf-8')
+        if signature != _mount_signature(uuid, second) or pair != _external_pair(uuid, path, _mount_rows(second)):
+            return None
+        return identified if identified is not None else fs
+    except (OSError, UnicodeError, ValueError, TypeError):
         return None
 
 
 def secondary_test_base(ctx, manager, env, public_path, uuid):
-    # Android 10: use only the directory explicitly returned for this app.
+    # Android 7-10: use only the directory explicitly returned for this app.
     # No fallback to the internal volume or another package's directory.
     expected = public_path / 'Android' / 'data' / str(ctx.getPackageName()) / 'files'
     try:
@@ -164,13 +250,13 @@ def discover(ctx):
                                 path = None
                     except (OSError, RuntimeError):
                         pass
-        fs = filesystem(uuid, path)
+        fs = filesystem(uuid, path, manager=manager, sdk=sdk)
         readable = bool(path and read and os.access(path, os.R_OK | os.X_OK))
         writable = bool(path and write and state == 'mounted' and os.access(path, os.W_OK | os.X_OK))
         access_scope = 'public'
         metrics_path = path
-        if not primary and sdk == 29:
-            # Test-only scope. Never write to a public secondary path on API 29.
+        if not primary and sdk <= 29:
+            # Same app-specific scope on older Android; no public secondary writes.
             access_scope = 'app_specific_test'
             path = secondary_test_base(ctx, manager, env, path, uuid) if path is not None else None
             readable = bool(path and os.access(path, os.R_OK | os.X_OK))

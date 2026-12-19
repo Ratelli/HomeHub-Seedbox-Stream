@@ -262,7 +262,7 @@ def login():
 
     try:
 
-        generation = verify_admin(username, password)
+        identity = verify_admin(username, password, with_identity=True)
 
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
 
@@ -279,7 +279,7 @@ def login():
 
         password_check.release()
 
-    if generation is None:
+    if identity is None:
 
         return render_template(
             "login.html",
@@ -298,6 +298,7 @@ def login():
     session.permanent = True
 
     session["authenticated"] = True
+    generation, username = identity
     session["username"] = username
     session["auth_generation"] = generation
 

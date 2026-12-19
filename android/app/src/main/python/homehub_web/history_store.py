@@ -356,9 +356,15 @@ def get_history(period="1h", db_path=HISTORY_DB_PATH):
     gap_threshold = interval + max(2, interval // 2)
     if not raw:
         gap_threshold = max(resolution, gap_threshold)
+    import platform
+    armv7 = platform.machine().lower().startswith("armv7")
+    def metric(field):
+        if armv7 and field == "memory_used_percent":
+            return "CASE WHEN memory_total_gib > 64 THEN NULL ELSE memory_used_percent END"
+        return field
     with closing(get_connection(db_path)) as connection:
         if raw:
-            columns = ", ".join(CHART_METRICS)
+            columns = ", ".join(f"{metric(k)} AS {k}" for k in CHART_METRICS)
             rows = connection.execute(f"""
                 SELECT recorded_at, {columns} FROM metrics
                 WHERE recorded_at >= ? AND recorded_at <= ?
@@ -366,8 +372,8 @@ def get_history(period="1h", db_path=HISTORY_DB_PATH):
             """, (start, now)).fetchall()
         else:
             columns = ", ".join(
-                f"AVG({field}) AS {field}, MIN({field}) AS {field}_min, "
-                f"MAX({field}) AS {field}_max" for field in CHART_METRICS
+                f"AVG({metric(field)}) AS {field}, MIN({metric(field)}) AS {field}_min, "
+                f"MAX({metric(field)}) AS {field}_max" for field in CHART_METRICS
             )
             rows = connection.execute(f"""
                 SELECT recorded_at / ? AS bucket, COUNT(*) AS sample_count,
