@@ -1,5 +1,14 @@
 # Histórico de versões
 
+## [0.1.2-beta](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/tag/v0.1.2-beta) — 19/12/2026
+
+- APK universal, build 84, para ARM32 a partir do Android 7 e ARM64 a partir do Android 10.
+- Importação de arquivos e pastas com progresso, até 5 GiB e 128 arquivos por envio.
+- Verificação de peças e preparação de seed no local da importação, sem duplicar os arquivos. O envio começa após a confirmação de 100% e a retomada pelo usuário.
+- Pausa e retomada individual ou em grupo. Limites padrão de 4 MB/s de download e 20 MB/s de upload, com 30 peers globais e 10 por torrent.
+- Exibição de núcleos e frequências no painel e em Hardware, quando o sistema disponibiliza os dados.
+- Ajustes na inicialização automática e no aviso sobre arquivos externos durante a desinstalação.
+
 ## 0.1.1-beta — Beta 1.1 (14/12/2026)
 
 VersionCode 55. Promoção do mesmo APK RC3 assinado e homologado; Android 10+, ARM64.
