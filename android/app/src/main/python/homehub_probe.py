@@ -246,7 +246,7 @@ def stop_server():
             try:
                 media_service.stop_runtime()
             finally:
-                native_service.stop()
+                native_service.stop(planned=True)
 
 
 class ServiceBusy(RuntimeError):
@@ -284,7 +284,7 @@ def change_web_service(app, service, action):
             if action in ("start", "restart") and check_native(context).get("status") != "ok":
                 raise RuntimeError("Binario nativo nao validado")
             if action in ("stop", "restart") or proc is not None or native_service._lock_fd is not None:
-                native_service.stop()
+                native_service.stop(planned=True)
             if action in ("start", "restart"):
                 result = native_service.start(context)
                 if result.get("daemon_started") is not True or not native_service.snapshot(rpc_timeout=3).get("available"):

@@ -62,6 +62,67 @@ def collect_metrics():
     return result
 
 
+def _elapsed():
+    # Android elapsedRealtime counts deep sleep, independently of wall clock changes.
+    if hasattr(time, "CLOCK_BOOTTIME"):
+        return time.clock_gettime(time.CLOCK_BOOTTIME)
+    from java import jclass
+    return jclass("android.os.SystemClock").elapsedRealtime() / 1000.0
+
+
+class SessionReport:
+    """Constant space counters for this collector only. Never store user content."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.start = _elapsed()
+        self.last = self.start
+        self.wall = int(time.time())
+        self.longest = self.failures = self.samples = self.rpc_missing = 0
+        self.interval = None
+        self.interval_changes = 0
+        self.processes = {k: dict(missing=0, changes=0, pid=None) for k in ("transmission", "dlna")}
+        self.ranges = {}
+
+    def record(self, metrics, interval, processes):
+        with self.lock:
+            now = _elapsed()
+            self.longest = max(self.longest, now - self.last)
+            self.last = now
+            self.samples += 1
+            if self.interval is not None and interval != self.interval:
+                self.interval_changes += 1
+            self.interval = interval
+            if not metrics.get("transmission_available"):
+                self.rpc_missing += 1
+            for key in ("memory_used_percent", "battery_temperature", "battery_percentage"):
+                value = metrics.get(key)
+                if type(value) in (float, int):
+                    lo, hi = self.ranges.get(key, (value, value))
+                    self.ranges[key] = (min(lo, value), max(hi, value))
+            for key, proc in processes.items():
+                entry = self.processes[key]
+                if proc is None or proc.poll() is not None:
+                    entry["missing"] += 1
+                else:
+                    if entry["pid"] is not None and entry["pid"] != proc.pid:
+                        entry["changes"] += 1
+                    entry["pid"] = proc.pid
+
+    def report(self):
+        with self.lock:
+            now = _elapsed()
+            age = now - self.last
+            events = {k: dict(samples_without_process=v["missing"], pid_changes=v["changes"])
+                      for k, v in self.processes.items()}
+            return dict(started_at=self.wall, session_seconds=int(now-self.start),
+                        system_uptime_seconds=int(now), samples=self.samples,
+                        interval_seconds=self.interval, interval_changes=self.interval_changes,
+                        seconds_since_last_sample=int(age) if self.samples else None,
+                        max_gap_seconds=round(max(self.longest, age), 1),
+                        collection_errors=self.failures, transmission_rpc_missing=self.rpc_missing,
+                        processes=events, ranges_min_max=dict(self.ranges))
+
+
 class HistoryCollector:
     def __init__(self, app, db_path=store.HISTORY_DB_PATH, interval=store.HISTORY_INTERVAL_SECONDS):
         if interval <= 0:
@@ -77,6 +138,7 @@ class HistoryCollector:
         self.sampling_lock = threading.Lock()
         self.next_cleanup = 0.0
         self.next_file_cleanup = 0.0
+        self.stability = SessionReport()
 
     def prepare(self):
         mode = store.initialize_database(self.db_path)
@@ -148,7 +210,15 @@ class HistoryCollector:
                                     or self.next_sample < collected + self.interval * 0.8):
                                 self.next_sample = max(finished, collected + self.interval)
                             self.last_error = False
+                            try:
+                                from . import native_transmission_service as tr, native_media_service as dlna
+                                self.stability.record(metrics, interval, {"transmission":tr._process, "dlna":dlna._process})
+                            except Exception:
+                                with self.stability.lock:
+                                    self.stability.failures += 1
                         except Exception:
+                            with self.stability.lock:
+                                self.stability.failures += 1
                             self.next_sample = time.monotonic() + 5
                             if not self.last_error:
                                 self.app.logger.exception("History collection failed")

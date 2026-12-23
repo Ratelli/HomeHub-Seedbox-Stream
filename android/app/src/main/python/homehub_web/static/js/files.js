@@ -1,13 +1,15 @@
 (() => {
 
-    let roots = [];
+    let roots = [],nativeWatch=0;
     const seedEl=id=>document.getElementById('seed-'+id);
     let seedLast=null, seedBusy=false,seedReady=null;
     function seedReset(){
-        seedReady=null;seedEl('register').hidden=true;seedEl('register').style.display='none';
+        nativeWatch++;
+        seedEl('check').hidden=true;seedReady=null;seedEl('register').hidden=true;seedEl('register').style.display='none';
     }
     let seedSelectionKey='';
     function seedSync(){
+        if(seedBusy||pending)return;
         const selected=selectedEntries.size===1?visibleEntries.find(e=>selectedEntries.has(e.path)):null;
         const key=JSON.stringify([current?.root,current?.path,selectedEntries.size,selected?.path]);
         if(seedSelectionKey===key)return;
@@ -18,11 +20,12 @@
         const folder=selected?.path.split('/')[0];
         if(selected && current && retainedRoot(current.root) && !current.path &&
            /^Importacao-[0-9a-f]{20}$/.test(folder) && selected.path.includes('/')){
+            if(seedEl('root').value!==current.root){pending=null;source=null;setFolders([])}
             seedEl('root').value=current.root;
             seedLast={root:current.root,folder,msg:selected.name,fromList:true};
-            seedLog.textContent='Importação selecionada · '+selected.name+' · Clique em Verificar peças.';
+            seedLog.textContent='Importação selecionada · '+selected.name+' · Clique em Conferir arquivos.';
         }else{
-            seedLog.textContent='Marque uma única importação em Torrents para verificar as peças.';
+            seedLog.textContent='Marque uma única importação em Torrents para conferir os arquivos.';
         }
         seedLock(seedBusy);
     }
@@ -35,101 +38,366 @@
         select.value=prior;
     }
     function seedLock(flag){
-        seedBusy=flag;
+        seedBusy=flag;controls();
         if(current&&importedFile())element("files-delete").disabled=flag||loading||creatingFolder||retainedBusy;
         for(const k of ['one','tree','root'])seedEl(k).disabled=flag;
         seedEl('preview').disabled=flag||!seedLast;
     }
-    function seedUpload(url,body){
-        return new Promise((resolve,reject)=>{
-            const xhr=new XMLHttpRequest();
-            xhr.open('POST',url);
-            xhr.responseType='json';
-            xhr.setRequestHeader('Content-Type','application/octet-stream');
-            xhr.setRequestHeader('X-CSRF-Token',getCsrfToken());
-            xhr.setRequestHeader('X-Home-Server-Action','1');
-            xhr.upload.onprogress=e=>{
-                seedLog.textContent=e.loaded>=body.size?'Envio concluído. Conferindo a gravação no volume…':
-                    'Enviando · '+Math.floor(100*e.loaded/body.size)+'%';
-            };
-            xhr.onload=()=>{
-                const d=xhr.response;
-                if(xhr.status===201 && d?.success)resolve(d);
-                else reject(Error(d?.message||'Envio não confirmado. Confira o destino antes de repetir.'));
-            };
-            xhr.onerror=xhr.onabort=xhr.ontimeout=()=>reject(Error('Conexão interrompida. Confira o destino antes de repetir.'));
-            xhr.send(body);
-        });
-    }
     async function seedPost(url,body){
-        const res=await fetch(url,{method:'POST',body,headers:{'Content-Type':'application/octet-stream','X-CSRF-Token':getCsrfToken(),'X-Home-Server-Action':'1'}});
+        const res=await fetch(url,{method:'POST',body,signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/octet-stream','X-CSRF-Token':getCsrfToken(),'X-Home-Server-Action':'1'}});
+        if(res.status===401||res.status===403)throw Error('Entre novamente e abra Arquivos.');
         const data=await res.json();
         if(!res.ok||!data.success)throw Error(data.message||'Envio recusado');
         return data;
     }
     const seedLog=seedEl('log');
-    seedEl('root').onchange=()=>{if(seedLast?.fromList)clearSelection();seedReset();seedLast=null;seedEl('details').hidden=true;seedLog.dataset.state='';seedLock(false);seedLog.textContent='Selecione arquivos ou uma pasta.'};
+    const blockSize=4194304;
+    let pending=null, source=null, pauseRequested=false, sending=false, cancelRequested=false;
+    const bytesLabel=n=>n>=1e9?(n/1e9).toFixed(2).replace('.',',')+' GB':n>=1e6?(n/1e6).toFixed(2).replace('.',',')+' MB':n>=1000?(n/1000).toFixed(1).replace('.',',')+' kB':n+' B';
+    function reportSeed(text,state=''){
+        seedLog.dataset.state=state;
+        seedLog.textContent=text;
+    }
+    function controls(){
+        const root=seedEl('root').value;
+        const active=!!pending||sending;
+        const external=root.startsWith('torrents-external-');
+        seedEl('open').hidden=!root||active;
+        seedEl('open').disabled=seedBusy;
+        seedEl('prepare').hidden=!external;
+        seedEl('pause').hidden=!sending;
+        seedEl('continue').hidden=!pending||sending||!source;
+        seedEl('cancel').hidden=!pending;
+        for(const id of ['one','tree'])seedEl(id).hidden=sending||!!(source&&pending);
+        seedEl('preview').hidden=active&&!seedLast;
+        seedEl('register').disabled=seedBusy;
+        seedEl('pause').disabled=!sending||pauseRequested;
+        seedEl('continue').disabled=seedBusy||!pending;
+        seedEl('cancel').disabled=!pending||(seedBusy&&!sending)||cancelRequested;
+        seedEl('prepare').disabled=seedBusy||!seedEl('root').value.startsWith('torrents-external-');
+        seedEl('disk').disabled=seedBusy||!seedEl('root').value;
+        seedEl('folders').disabled=seedBusy;
+        seedEl('progress').hidden=!pending;
+        if(pending)seedEl('progress').value=pending.total?pending.done/pending.total:pending.idx/pending.count;
+    }
+    async function api(op,params={},body=new Blob([])){
+        const root=seedEl('root').value;
+        const res=await fetch('/api/files/seed-transfer/'+op+'?'+new URLSearchParams({root,...params}),{
+            method:'POST',body,signal:AbortSignal.timeout(op==='chunk'?180000:600000),
+            headers:{'Content-Type':'application/octet-stream','X-CSRF-Token':getCsrfToken(),'X-Home-Server-Action':'1'}});
+        if(res.status===401||res.status===403)throw Error('Entre novamente e selecione o mesmo destino e a mesma origem.');
+        if(res.status===423||res.status>=500)throw new TypeError('Servidor ocupado ou indisponível.');
+        const d=await res.json();
+        if(!d.success)throw Error(d.message||'Operação recusada.');
+        return d;
+    }
+    function progress(rate){
+        const p=pending;
+        controls();
+        const percent=(seedEl('progress').value*100).toLocaleString('pt-BR',{maximumFractionDigits:1});
+        let msg=percent+'% · '+bytesLabel(p.done)+' de '+bytesLabel(p.total)+(p.count>1?' · '+p.idx+'/'+p.count+' arquivos':'');
+        if(rate>0){
+            const left=Math.ceil((p.total-p.done)/rate);
+            msg+=' · '+bytesLabel(rate)+'/s · cerca de '+Math.floor(left/3600)+'h '+Math.floor(left%3600/60)+'min '+left%60+'s restantes';
+        }
+        return msg;
+    }
+    function chooseFolder(folder){
+        seedReset();
+        seedLast={root:seedEl('root').value,folder,msg:folder};
+        seedEl('details').hidden=false;
+        seedEl('info').textContent='Torrents / '+folder;
+        reportSeed('Pasta selecionada. Clique em Conferir arquivos e escolha o .torrent.','ok');
+    }
+    function setFolders(folders){
+        const select=seedEl('folders');
+        select.replaceChildren(new Option('Selecionar pasta já no disco',''));
+        for(const name of folders)select.add(new Option(name,name));
+    }
+    async function refreshDisk(){
+        if(seedBusy)return;
+        const root=seedEl('root').value;
+        seedReset();seedLast=null;source=null;pending=null;setFolders([]);
+        seedEl('details').hidden=true;
+        seedLock(true);
+        try{
+            if(!root){reportSeed('Escolha um destino.');return}
+            reportSeed('Consultando o volume…');
+            const d=await api('status');
+            pending=d.job;
+            setFolders(d.folders);
+            reportSeed(pending?progress()+' · Para retomar, selecione os mesmos arquivos ou a mesma pasta.':
+                'Cada envio cria uma pasta nova. Mantenha o Transmission ligado.');
+        }catch(e){reportSeed(e.message,'error')}
+        finally{seedLock(false)}
+    }
+    seedEl('root').onchange=()=>{if(seedLast?.fromList)clearSelection();refreshDisk()};
+    const modal=seedEl('modal');
+    function diskHint(){
+        const empty=seedEl('folders').options.length<=1;
+        seedEl('folders').hidden=empty;
+        seedEl('hint').textContent=empty?'Nenhuma pasta de importação encontrada.':'Escolha a pasta que contém os arquivos do torrent.';
+        if(!seedEl('prepare').hidden)seedEl('hint').textContent+=' Para copiar pelo computador, crie uma pasta no disco.';
+    }
+    seedEl('open').onclick=()=>{
+        seedEl('destination').textContent=seedEl('root').selectedOptions[0].text;
+        seedEl('folders').value='';
+        diskHint();
+        modal.showModal();
+    };
+    seedEl('close').onclick=()=>modal.close();
+    seedEl('disk').onclick=async()=>{
+        seedLock(true);
+        try{
+            const d=await api('status');
+            setFolders(d.folders);
+            pending=d.job;
+            diskHint();
+            if(pending){modal.close();reportSeed(progress()+' · Selecione a mesma origem para retomar.')}
+        }catch(e){modal.close();reportSeed(e.message,'error')}
+        finally{seedLock(false)}
+    };
+    seedEl('folders').onchange=e=>{
+        if(e.target.value){chooseFolder(e.target.value);modal.close()}
+        else {seedLast=null;seedReset();reportSeed('Escolha a pasta de importação.')}
+        seedLock(false);
+    };
+    seedEl('prepare').onclick=async()=>{
+        if(seedBusy||!confirm('Criar uma pasta vazia em Torrents no disco externo?'))return;
+        modal.close();
+        seedLock(true);
+        try{
+            const {folder}=await api('prepare');
+            seedReset();seedLast=null;
+            seedEl('folders').add(new Option(folder,folder));
+            seedEl('details').hidden=true;
+            reportSeed('Pasta criada em Torrents / '+folder+'\nPare o servidor e ejete o HD antes de conectá-lo ao PC. Coloque dentro dela a pasta original completa ou o arquivo único. Deixe o .torrent fora. Reconecte o HD, inicie o servidor e selecione essa pasta.','ok');
+        }catch(e){reportSeed(e.message,'error')}
+        finally{seedLock(false)}
+    };
+    async function discard(){
+        if(!pending)return;
+        seedLock(true);
+        try{
+            await api('cancel',{token:pending.token});
+            pending=null;source=null;
+            reportSeed('Envio cancelado. Originais preservados.');
+        }catch(e){reportSeed(e.message+' Atualize o destino para conferir.','error')}
+        finally{seedLock(false)}
+    }
+    seedEl('cancel').onclick=()=>{
+        if(!pending||!confirm('Cancelar este envio e excluir somente os dados parciais criados por ele?'))return;
+        if(sending){pauseRequested=true;cancelRequested=true;controls();reportSeed('Cancelando após o bloco atual…')}
+        else discard();
+    };
+    seedEl('pause').onclick=()=>{pauseRequested=true;controls();reportSeed('Pausando após a confirmação do bloco…')};
+    seedEl('continue').onclick=()=>{
+        if(source)sendBlocks();
+        else reportSeed('Clique em Enviar pasta ou Enviar arquivos e selecione a mesma origem para continuar.');
+    };
+    async function beginWithRetry(head){
+        for(let i=1;;i++){
+            try{return await api('begin',{},head)}
+            catch(e){
+                if(!(e instanceof TypeError)&&e.name!=='TimeoutError')throw e;
+                reportSeed('Aguardando conexão para iniciar ou retomar…');
+                for(let n=0;n<Math.min(30,i*2)*4&&!pauseRequested;n++)await new Promise(r=>setTimeout(r,250));
+                if(pauseRequested)throw Error('Envio interrompido antes da confirmação.');
+            }
+        }
+    }
+    async function sendBlocks(){
+        if(seedBusy||!source)return;
+        seedLast=null;seedReset();seedEl('details').hidden=true;seedEl('folders').value='';
+        pauseRequested=false;cancelRequested=false;sending=true;seedLock(true);
+        const files=source;
+        let started=performance.now(),initial=0,failures=0;
+        try{
+            reportSeed('Conferindo a lista, o espaço e o progresso no disco…');
+            const head=new TextEncoder().encode(JSON.stringify(files.map(f=>[f.webkitRelativePath||f.name,f.size,f.lastModified])));
+            if(head.length>blockSize)throw Error('A lista de arquivos excede 4 MiB.');
+            const start=await beginWithRetry(head);
+            if(start.folder){pending=null;source=null;chooseFolder(start.folder);return}
+            pending=start;initial=pending.done;started=performance.now();
+            let reconcile=false, rechecks=0;
+            while(!pauseRequested&&pending.idx<files.length){
+                try{
+                    if(reconcile){
+                        const {job}=await api('status');
+                        if(!job||job.token!==pending.token)throw Error('O envio mudou. Atualize o destino.');
+                        pending=job;reconcile=false;
+                        continue;
+                    }
+                    const {token,idx,pos}=pending;
+                    if(Number.isInteger(pending.compare)){
+                        const cursor=pending.compare;
+                        if(cursor===0&&++rechecks>3)throw Error('A data do arquivo continua mudando. Envio pausado.');
+                        reportSeed('Data do parcial alterada. Conferindo com a origem · '+bytesLabel(cursor)+' de '+bytesLabel(pos)+'…');
+                        pending=await api('compare',{token,idx,cursor},files[idx].slice(cursor,Math.min(cursor+blockSize,pos)));
+                        if(pending.rechecked){
+                            pending=await api('begin',{},head);
+                            started=performance.now();initial=pending.done;
+                        }
+                        continue;
+                    }
+                    reportSeed(progress((pending.done-initial)*1000/Math.max(1,performance.now()-started)));
+                    pending=await api('chunk',{token,idx,pos},files[idx].slice(pos,pos+blockSize));
+                    if(pending.done>initial && !Number.isInteger(pending.compare))rechecks=0;
+                    failures=0;
+                }catch(e){
+                    if(!(e instanceof TypeError)&&e.name!=='TimeoutError'&&e.name!=='AbortError')throw e;
+                    reconcile=true;
+                    const delay=Math.min(30,2**Math.min(++failures,5));
+                    reportSeed('Conexão indisponível. Nova tentativa em '+delay+' s. Progresso confirmado preservado.');
+                    for(let i=0;i<delay*4&&!pauseRequested;i++)await new Promise(r=>setTimeout(r,250));
+                }
+            }
+            if(pauseRequested){reportSeed(progress()+' · Pausado.');return}
+            sending=false;controls();
+            reportSeed('Conferindo a gravação no volume…');
+            const d=await api('finish',{token:pending.token});
+            pending=null;source=null;
+            seedEl('folders').add(new Option(d.folder,d.folder));
+            chooseFolder(d.folder);
+        }catch(e){
+            source=null;
+            reportSeed(e.message+' Progresso preservado. Confira o destino antes de retomar.','error');
+        }finally{
+            sending=false;seedLock(false);
+            if(cancelRequested){cancelRequested=false;await discard();controls()}
+        }
+    }
     for(const [btn,key] of [['one','files'],['tree','dir']]){
         const input=seedEl(key);
         seedEl(btn).onclick=()=>{
-            if(!seedEl('root').value){seedLog.textContent='Escolha o destino primeiro.';return}
+            if(!seedEl('root').value){reportSeed('Escolha primeiro o destino.');return}
             input.value='';input.click();
         };
-        input.onchange=async()=>{
-            const files=Array.from(input.files),root=seedEl('root').value;
-            if(seedBusy||!root||!files.length)return;
+        input.onchange=()=>{
+            const path=f=>f.webkitRelativePath||f.name;
+            const files=Array.from(input.files).sort((a,b)=>path(a)<path(b)?-1:path(a)>path(b)?1:0);
+            if(seedBusy||!files.length||!seedEl('root').value)return;
             const size=files.reduce((n,f)=>n+f.size,0);
-            if(files.length>128||size>5368709120){seedLog.textContent='Limite de 128 arquivos e 5 GiB por lote.';return}
-            if(!confirm('Enviar '+files.length+' arquivo(s) para '+seedEl('root').selectedOptions[0].text+'?'))return;
-            seedReset();seedLast=null;seedLog.dataset.state='';seedEl('details').hidden=true;seedLock(true);seedLog.textContent='Enviando e conferindo a gravação…';
-            try{
-                const head=new TextEncoder().encode(JSON.stringify(files.map(f=>[f.webkitRelativePath||f.name,f.size])));
-                if(head.length>65536)throw Error('Lista de nomes muito grande.');
-                const len=new ArrayBuffer(4);new DataView(len).setUint32(0,head.length);
-                seedLog.textContent='Conferindo espaço livre e limite do volume…';
-                const pre=await seedPost('/api/files/seed-preflight?'+new URLSearchParams({root}),new Blob([len,head]));
-                if(pre.bytes!==size)throw Error('Tamanho divergente.');
-                seedLog.textContent='Enviando · 0%';
-                const d=await seedUpload('/api/files/seed-import?'+new URLSearchParams({root}),new Blob([len,head,...files]));
-                const msg='Torrents · '+d.bytes+' bytes · leitura conferida'+(files.length===1?' · SHA-256 '+Object.values(d.sha256)[0]:'');
-                if(files.length===1&&files[0].name==='HomeHub-N.bin'&&Object.values(d.sha256)[0]!=='fbbab289f7f94b25736c58be46a994c441fd02552cc6022352e3d86d2fab7c83')throw Error('SHA-256 do teste divergente.');seedEl('details').hidden=false;
-                seedEl('info').textContent=msg;
-                seedLast={root,folder:d.folder,msg};seedLog.dataset.state='ok';
-                seedLog.textContent='Gravação conferida. Clique em Verificar peças e selecione o .torrent.';
-            }catch(e){seedLog.dataset.state='error';seedLog.textContent=e.message}
-            finally{seedLock(false)}
+            if(files.length>5000||size>214748364800){reportSeed('Limite de 5.000 arquivos e 200 GiB por envio.','error');return}
+            if(!confirm((pending?'Retomar':'Enviar')+' '+files.length+' arquivo(s) · '+bytesLabel(size)+' · '+seedEl('root').selectedOptions[0].text+'?'))return;
+            source=files;sendBlocks();
         };
     }
     seedEl('preview').onclick=()=>{seedReset();seedEl('meta').value='';seedEl('meta').click()};
-    seedEl('meta').onchange=async()=>{
-        const f=seedEl('meta').files[0];if(!f||!seedLast||seedBusy)return;
-        seedLock(true);
-        try{
-            const chosen=seedLast;const {root,folder,msg}=chosen;
-            seedLog.dataset.state='';seedLog.textContent='Verificando o conteúdo das peças…';
-            const d=await seedPost('/api/files/seed-verify?'+new URLSearchParams({root,folder}),f);
-            if(chosen!==seedLast)return;
-            if(d.complete){
-                seedReady={root,folder,f};seedEl('register').hidden=false;seedEl('register').style.display='inline-flex';
+    let checkedOnLoad=false;
+
+    async function showNative(hash,watch){
+        const meter=seedEl('meter');
+        while(nativeWatch===watch){
+            try{
+                const res=await fetch('/api/transmission/torrents',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(15000)});
+                if(!res.ok)throw Error();
+                const t=(await res.json()).torrents.find(x=>x.hash_string===hash);
+                if(nativeWatch!==watch)return;
+                if(!t||!t.seed_only){seedEl('check').hidden=true;reportSeed('Consulte o cadastro em Torrents.');return}
+                const phase=seedEl('phase'),pct=seedEl('percent');
+                if(t.status===2||t.status===1){
+                    phase.textContent=t.status===1?'Na fila de verificação do Transmission':'Transmission verificando as peças…';
+                    const f=t.recheck_progress;
+                    if(t.status===2&&Number.isFinite(f)&&f>=0&&f<=1){
+                        meter.value=f;pct.textContent=Math.min(99.9,Math.round(f*1000)/10).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+                    }else{meter.removeAttribute('value');pct.textContent=''}
+                    reportSeed('A verificação continua com o navegador fechado. Acompanhe também em Torrents.');
+                }else{
+                    seedEl('check').hidden=true;
+                    if(t.reuse_challenge&&t.status===0)reportSeed('100% confirmado pelo Transmission. Em Torrents, clique em Retomar para iniciar o seed.','ok');
+                    else if(t.seed_confirmed)reportSeed('Importação concluída.','ok');
+                    else if(t.reuse?.native_verification==='completed'&&t.left_until_done>0)
+                        reportSeed('Conteúdo divergente. Seed bloqueado. Confira os arquivos em Torrents.','error');
+                    else reportSeed('Cadastro realizado. Confira o estado da verificação em Torrents.');
+                    return;
+                }
+            }catch(e){
+                if(nativeWatch===watch){seedEl('check').hidden=true;reportSeed('Não foi possível consultar o progresso. Confira Torrents.')}
+                return;
             }
-            seedLog.dataset.state=d.complete?'ok':'error';
-            seedLog.textContent=d.matched+'/'+d.pieces+' peças válidas · '+d.verified_bytes+' bytes confirmados. '+(d.complete?'Conteúdo íntegro.':'Conteúdo divergente.')+' Torrent não iniciado.';
-        }catch(e){seedLog.dataset.state='error';seedLog.textContent=e.message}
-        finally{seedLock(false)}
-    };
-    seedEl('register').onclick=async()=>{
-        if(!seedReady||seedBusy)return;
-        const {root,folder,f}=seedReady;
-        if(!confirm('Usar os arquivos desta importação no local atual, sem duplicá-los? O Transmission verificará as peças com o torrent pausado. O envio exige confirmação separada.'))return;
-        seedReset();seedLock(true);seedLog.dataset.state='';
-        seedLog.textContent='Conferindo os arquivos no local e cadastrando no Transmission…';
+            await new Promise(resolve=>setTimeout(resolve,3000));
+        }
+    }
+    function showJob(j){
+        const run=j.state==='running';
+        seedEl('check').hidden=!run;
+        seedEl('phase').textContent=j.operation==='register'?'Preparando cadastro pausado…':'Conferindo nomes e tamanhos…';
+        seedEl('meter').removeAttribute('value');
+        seedEl('percent').textContent='';
+        seedEl('stats').textContent='';
+        if(run)reportSeed('Mantenha o disco conectado. A tarefa continua em segundo plano.');
+        else if(j.state==='ready'){
+            seedReady=j;
+            seedEl('register').hidden=false;
+            seedEl('register').style.display='inline-flex';
+            reportSeed(j.files.toLocaleString('pt-BR')+' arquivo(s) · '+bytesLabel(j.total)+' · Nomes e tamanhos conferidos. Clique em Preparar seed para verificar as peças no Transmission.','ok');
+        }else if(j.state==='registered'){
+            seedEl('check').hidden=false;
+            seedEl('phase').textContent='Consultando o Transmission…';
+            void showNative(j.torrent_hash,++nativeWatch);
+        }else reportSeed(j.message||'Operação não confirmada.','error');
+    }
+    async function followCheck(op,params={},body=new Blob([])){
+        if(seedBusy)return;
+        seedLock(true);
+        let accepted=false;
         try{
-            const d=await seedPost('/api/files/seed-register?'+new URLSearchParams({root,folder,confirm:'inplace'}),f);
-            if(d.started!==false||!d.verifying)throw Error('Cadastro não confirmado.');
-            seedLog.dataset.state='ok';
-            seedLog.textContent='Verificação solicitada ao Transmission. Abra Torrents e aguarde a confirmação antes de retomar.';
-        }catch(e){seedLog.dataset.state='error';seedLog.textContent=e.message+' Consulte Torrents antes de repetir.'}
-        finally{seedLock(false)}
+            if(op!=='status'){
+                seedReset();
+                reportSeed('Aguardando confirmação do servidor…');
+            }
+            let job;
+            try{
+                job=(await seedPost('/api/files/seed-monitor/'+op+'?'+new URLSearchParams(params),body)).job;
+            }catch(e){
+                if(!(e instanceof TypeError)&&e.name!=='TimeoutError')throw e;
+                reportSeed('Conexão interrompida. Consultando a tarefa sem reenviar…');
+                job=(await seedPost('/api/files/seed-monitor/status',new Blob([]))).job;
+                if(!job)throw Error('Tarefa não confirmada. Reabra Arquivos antes de repetir.');
+            }
+            if(!job)return;
+            accepted=true;
+            seedReset();
+            seedEl('root').value=job.root;
+            seedLast={root:job.root,folder:job.folder,msg:job.folder};
+            seedEl('details').hidden=false;
+            seedEl('info').textContent=job.root+' / '+job.folder;
+            if(job.state!=='running' && op==='status' && !seedEl('root').value){
+                reportSeed('Última tarefa em volume indisponível. Reconecte o disco e atualize Arquivos.','error');
+                seedLast=null;return;
+            }
+            for(;;){
+                showJob(job);
+                if(job.state!=='running')break;
+                await new Promise(r=>setTimeout(r,1800));
+                try{
+                    const next=(await seedPost('/api/files/seed-monitor/status',new Blob([]))).job;
+                    if(!next||next.id!==job.id)throw Error('A tarefa mudou ou o servidor reiniciou. Reabra Arquivos.');
+                    job=next;
+                }catch(e){
+                    if(!(e instanceof TypeError)&&e.name!=='TimeoutError')throw e;
+                    reportSeed('Sem conexão. Reconectando ao servidor…');
+                    await new Promise(r=>setTimeout(r,3000));
+                }
+            }
+            if(!seedEl('root').value){seedReset();seedLast=null;reportSeed('Volume indisponível. Reabra Arquivos.','error')}
+            else {
+                try{const d=await api('status');setFolders(d.folders);pending=d.job;if(pending){seedReset();seedLast=null;reportSeed(progress()+' · Envio pendente. Selecione a mesma origem para retomar.')}}catch(e){/* detalhes já exibidos */}
+            }
+        }catch(e){
+            reportSeed(e.message+(accepted?' Consulte Arquivos novamente.':''),'error');
+        }finally{seedLock(false)}
+    }
+    seedEl('meta').onchange=()=>{
+        const f=seedEl('meta').files[0];if(!f||!seedLast||seedBusy)return;
+        const {root,folder}=seedLast;
+        void followCheck('scan',{root,folder},f);
+    };
+    seedEl('register').onclick=()=>{
+        if(!seedReady||seedBusy)return;
+        if(!confirm('Cadastrar o torrent pausado e verificar as peças no Transmission? O seed só poderá ser iniciado após a confirmação de 100%.'))return;
+        void followCheck('register',{id:seedReady.id,confirm:'inplace'});
     };
     function importedFile(){
         if(!current||!retainedRoot(current.root)||current.path||selectedEntries.size!==1)return null;
@@ -838,7 +1106,7 @@
         if(entry.import_delete===true){
             info.append(makeElement('small','files-protection-label unknown','Importação sem vínculo · Exclusão disponível'));
         }else if(entry.import_bound){
-            info.append(makeElement('small','files-protection-label protected','Importação vinculada · Exclusão bloqueada'));
+            info.append(makeElement('small','files-protection-label protected','Importação vinculada · Use Remover na aba Torrents'));
         }else if(entry.path.startsWith('Importacao-') && entry.type==='file' && !entry.torrent_ids?.length){
             info.append(makeElement('small','files-protection-label unknown','Confira o Transmission e clique em Atualizar'));
         }else if (entry.retained_delete === true) {
@@ -1019,7 +1287,7 @@
                     const box=document.createElement('div');
                     box.style.cssText='display:flex;gap:6px;align-items:center;flex-wrap:wrap';
                     const btn=document.createElement('button');
-                    btn.type='button';btn.className='upload-secondary-button';btn.textContent='Verificar peças';
+                    btn.type='button';btn.className='upload-secondary-button';btn.textContent='Conferir arquivos';
                     const rid=current.root;
                     btn.onclick=()=>{
                         if(seedBusy)return;
@@ -1246,6 +1514,7 @@
             const data = await fetchJSON("/api/files/roots");
 
             roots = data.roots;seedRoots(roots);
+            if(!checkedOnLoad&&!seedBusy){checkedOnLoad=true;void followCheck('status')}
 
             storageVolumes = Array.isArray(
                 data.storage_volumes?.volumes

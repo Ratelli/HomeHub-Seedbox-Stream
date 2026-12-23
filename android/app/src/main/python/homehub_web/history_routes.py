@@ -1,3 +1,5 @@
+import platform
+import time
 import sqlite3
 
 from flask import (
@@ -33,6 +35,7 @@ def history_status():
         result["collector_running"] = result["worker_running"] and not result["sampling_paused"]
         result["collection_recent"] = result["collection_recent"] and result["collector_running"] and not collector.last_error
         result["transmission_integration"] = "native"
+        result["stability"] = collector.stability.report()
         return jsonify(result)
 
     except sqlite3.Error:
@@ -128,3 +131,18 @@ def history_settings():
     except (OSError, sqlite3.Error):
         current_app.logger.exception("History preferences unavailable")
         return jsonify(success=False, message="Preferencias indisponiveis"), 503
+
+
+@history_bp.get("/stability")
+def session_report():
+    collector = current_app.extensions["homehub_history"]
+    report = collector.stability.report()
+    report.update(version=current_app.config["APP_VERSION"],
+                  architecture=platform.machine(),
+                  build=current_app.config["APP_VERSION_CODE"],
+                  collector_running=collector.is_alive() and not collector.stop_event.is_set(),
+                  sampling_paused=collector.sampling_paused,
+                  generated_at=int(time.time()))
+    response = jsonify(report)
+    response.headers["Content-Disposition"] = 'attachment; filename="estabilidade-%s-%s.json"' % (report["architecture"], report["started_at"])
+    return response

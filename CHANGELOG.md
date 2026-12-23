@@ -1,5 +1,13 @@
 # Histórico de versões
 
+## [1.0](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/tag/v1.0.0) — build 102
+
+- Importe até 200 GiB e 5.000 arquivos por envio, respeitando o espaço livre e os limites do volume. A barra mostra velocidade e tempo restante.
+- Acompanhe a fila, o percentual da verificação e a retomada automática. A importação bloqueia o seed se houver divergência.
+- Altere a prioridade por arquivo durante o download. Pause para mudar quais arquivos serão baixados.
+- No DLNA, navegue pelas mídias sem abrir as pastas técnicas de importação. A organização física do disco é preservada.
+- Consulte totais da sessão, histórico e estado dos serviços. A interface foi revisada para telas menores.
+
 ## [0.1.2-beta](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/tag/v0.1.2-beta) — 19/12/2026
 
 - APK universal, build 84, para ARM32 a partir do Android 7 e ARM64 a partir do Android 10.

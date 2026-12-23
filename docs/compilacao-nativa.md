@@ -119,3 +119,22 @@ Os pacotes de fontes e de revinculação da R7 **não correspondem sozinhos à B
 - `HomeHub-Runtime-Fontes-Candidato.zip`: pacote anterior reutilizado. Assets do runtime comparados; em requirements-common.imy, 200 arquivos .pyc diferem exclusivamente no timestamp do cabeçalho PEP 552, com payload de bytecode idêntico, e 0 arquivos RECORD apresentam somente diferenças de serialização das mesmas linhas. Os demais conteúdos comparados são idênticos. Esta comparação não certifica a correspondência integral dos fontes do runtime.
 
 Os registros e hashes R7 acima continuam históricos. Confira os hashes dos arquivos de distribuição em `SHA256SUMS.txt`.
+
+## Atualização da versão 1.0
+
+As referências anteriores descrevem etapas históricas. O projeto Android inclui os executáveis de ambas as ABIs em app/src/main/jniLibs. Transmission permanece idêntico à base 41faf0b. Para MiniDLNA, tests/dlna.py contém a transformação final das sete consultas por arquitetura. O procedimento abaixo, executado na raiz do clone com histórico, compara o resultado sem alterar os arquivos.
+
+```sh
+python3 -B - <<'PY'
+import subprocess,sys,pathlib
+sys.path.insert(0,'tests')
+import dlna
+for abi in dlna.ORIGINAL:
+    p=pathlib.Path('android/app/src/main/jniLibs')/abi/'libminidlna_daemon.so'
+    raw=subprocess.check_output(['git','show','41faf0b5a5dc0e832bdc6b07f8c03b2f99a41ce1:'+p.as_posix()])
+    assert dlna.rewrite(raw,abi)==p.read_bytes()
+    print(abi,'OK')
+PY
+```
+
+O script documenta a modificação dos executáveis anteriores. A reconstrução desde os fontes de terceiros depende também das árvores, patches, ferramentas e receitas das duas arquiteturas.

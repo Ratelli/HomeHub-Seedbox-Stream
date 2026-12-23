@@ -128,7 +128,7 @@ Servidor de mídia | HomeHub
         <button type="button" id="media-rebuild" class="settings-button">Reconstruir índice</button>
     </div>
     <p class="section-note">As ações reiniciam apenas o DLNA e podem interromper a reprodução. Reconstruir remove somente o índice e o cache do servidor, incluindo marcadores de reprodução.</p>
-    <p class="section-note">DLNA sem autenticação: mídias compartilhadas ficam acessíveis a dispositivos da rede local. Use uma rede confiável.</p>
+    <p class="section-note">Dispositivos da rede local podem acessar as mídias pelo DLNA sem senha. Compartilhe apenas em redes confiáveis.</p>
 </section><section class="card section-card">
 
     <h2>Dispositivos conhecidos</h2>
@@ -156,7 +156,7 @@ Servidor de mídia | HomeHub
 
 {% block scripts %}
 
-<script src="{{ url_for('static', filename='js/media-beta.js') }}?v=2001-r5">
+<script src="{{ url_for('static', filename='js/media-beta.js') }}?v=dev20">
 </script>
 
 

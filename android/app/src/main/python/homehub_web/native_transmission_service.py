@@ -354,6 +354,9 @@ def start(context):
             env = {'CURL_CA_BUNDLE':str(bundle),'SSL_CERT_FILE':str(bundle),'PATH':'/system/bin','HOME':str(directory),'ANDROID_ROOT':'/system',
                    'ANDROID_DATA':'/data','TMPDIR':str(directory),'TR_SAVE_VERSION_FORMAT':'5',
                    'SSL_CERT_DIR':'/system/etc/security/cacerts'}
+            stage = 'restart_receipts'
+            manager._consume_clean(directory)
+            stage = 'daemon_launch'
             # Private log, truncated per start; no passwords passed on command line.
             log_fd = os.open(directory / 'daemon.log', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
             with os.fdopen(log_fd, 'wb') as log:
@@ -417,12 +420,16 @@ def start(context):
             return {'status':'error','daemon_started':False,'error':_last_error}
 
 
-def stop():
+def stop(*, planned=False):
     global _process, _lock_fd, _password, _session_id, _last_stop_exit_code, _active_profile
     with _guard:
         from . import torrent_manager_beta as manager
         from . import magnet_beta
         magnet_beta.cancel_for_stop()
+        entries={}
+        if planned and _process is not None and _process.poll() is None and _active_profile is not None:
+            try:entries=manager._clean_candidates()
+            except Exception:record_guard('restart_receipts_unavailable')
         manager.cancel_preparation()
         if _process is not None:
             if _process.poll() is None:
@@ -434,6 +441,9 @@ def stop():
                     _process.kill()
                     _process.wait(timeout=5)
             _last_stop_exit_code = _process.poll()
+            if entries and _last_stop_exit_code==0:
+                try:manager._save_clean(entries)
+                except Exception:record_guard('restart_receipts_not_saved')
             record_guard("daemon_stopped")
             _process = None
         if _lock_fd is not None:
@@ -614,7 +624,7 @@ def validate_torrent_set(params):
     file_keys={'files_wanted','files_unwanted','priority_low','priority_normal','priority_high'}
     if len(values)==1 and set(values)<=file_keys:
         indices=next(iter(values.values()))
-        if isinstance(indices,list) and len(indices)==1 and type(indices[0]) is int and 0<=indices[0]<4096:
+        if isinstance(indices,list) and len(indices)==1 and type(indices[0]) is int and 0<=indices[0]<5000:
             return
     if set(values)=={'download_limit','download_limited','upload_limit','upload_limited'}:
         if (type(values['download_limited']) is bool and type(values['upload_limited']) is bool

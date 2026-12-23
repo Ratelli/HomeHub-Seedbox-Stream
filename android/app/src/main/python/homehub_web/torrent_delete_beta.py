@@ -103,6 +103,20 @@ def scan(fd, r, guard):
         if s[2]==stat.S_IFDIR:
             if p not in dirs: raise PermissionError('Pasta inesperada')
         elif p not in allowed or s[3]>allowed[p] or s[5]!=1: raise PermissionError('Arquivo inesperado')
+    if 'import_folder' in r:
+        files={p:s[3] for p,s in result.items() if s[2]==stat.S_IFREG and p!=m.DIRECTORY_MARKER}
+        # Transmission may append .part after a failed piece check. Bind the
+        # plan to the actual filename, with exactly one full-length candidate.
+        matched=set()
+        for original,length in r['files'].items():
+            alt=original+'.part'
+            candidates=[k for k in (original,alt) if k in files]
+            if len(candidates)!=1 or alt in r['files'] or candidates[0] in matched:
+                raise PermissionError('Arquivo ausente ou conflito entre original e .part.')
+            actual=candidates[0]
+            if files[actual]!=length:raise PermissionError('Tamanho divergente na importação.')
+            matched.add(actual)
+        if matched!=set(files):raise PermissionError('Arquivos extras na importação.')
     guard()
     return result
 
@@ -111,12 +125,26 @@ def signature(r, torrent_id, manifest):
     return hashlib.sha256(json.dumps([r,torrent_id,manifest],sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
+def _allow_import(h,r,tid):
+    if 'import_folder' not in r:return False
+    m.bound_folder(r,h)
+    if tid is None or r.get('seed_only') is not True or h in m._seed_jobs:
+        raise PermissionError('Pause o torrent importado antes de excluir seus arquivos.')
+    if r.get('root_id','torrents')!='torrents' and not r.get('directory_marker'):
+        raise PermissionError('Identidade da pasta externa não confirmada.')
+    for f in m._registry_dir.glob('*.json'):
+        if f.stem==h or len(f.stem)!=40:continue
+        other=m.load_record(m.valid_hash(f.stem))
+        if other['directory'].casefold().rstrip('/')==r['directory'].casefold().rstrip('/'):
+            raise PermissionError('Outra importação usa essa pasta.')
+    return True
+
 def prepare(h):
     m.valid_hash(h)
     with m.service._guard:
         m.ensure_not_preparing(h)
         m.check_live(); r=m.load_record(h); tid=inventory_for(h,r)
-        if 'import_folder' in r:raise PermissionError('Original protegido. Remova somente o torrent e mantenha os dados.')
+        imported=_allow_import(h,r,tid)
         with opened(h,r,refresh=True) as (_, child, _, guard):
             manifest=scan(child,r,guard)
         now=time.monotonic()
@@ -126,7 +154,7 @@ def prepare(h):
         token=secrets.token_urlsafe(32)
         _plans[token]=(now+TTL,h,signature(r,tid,manifest))
         files=[p for p,s in manifest.items() if s[2]==stat.S_IFREG and p!=m.DIRECTORY_MARKER]
-        return {'success':True,'token':token,'hash':h,'registered':tid is not None,'root_id':r.get('root_id','torrents'), 'file_count':len(files),'bytes':sum(manifest[p][3] for p in files),'files':sorted(files),'expires_seconds':TTL}
+        return {'success':True,'imported':imported,'token':token,'hash':h,'registered':tid is not None,'root_id':r.get('root_id','torrents'), 'file_count':len(files),'bytes':sum(manifest[p][3] for p in files),'files':sorted(files),'expires_seconds':TTL}
 
 
 def erase(fd,manifest,guard):
@@ -156,7 +184,7 @@ def erase(fd,manifest,guard):
     walk(fd,'')
 
 
-def execute(h,token,*,retained_only=False):
+def execute(h,token,*,retained_only=False,confirm_import=False):
     m.valid_hash(h)
     if not isinstance(token,str) or len(token)>128: raise ValueError('Confirmacao invalida')
     with m.service._guard:
@@ -164,7 +192,8 @@ def execute(h,token,*,retained_only=False):
         m.check_live(); p=_plans.pop(token,None)
         if p is None or p[0]<time.monotonic() or p[1]!=h: raise PermissionError('Confirmacao expirada; prepare novamente')
         r=m.load_record(h); tid=inventory_for(h,r)
-        if 'import_folder' in r:raise PermissionError('Original protegido. Remova somente o torrent e mantenha os dados.')
+        if _allow_import(h,r,tid) and (retained_only or confirm_import is not True):
+            raise PermissionError('Confirme a exclusão permanente do conteúdo importado.')
         if retained_only and tid is not None:
             raise PermissionError('Torrent ainda cadastrado; exclusao bloqueada')
         with opened(h,r) as (fd,child,name,guard):
@@ -172,6 +201,8 @@ def execute(h,token,*,retained_only=False):
             if p[2]!=signature(r,tid,manifest): raise PermissionError('Plano alterado; prepare novamente')
             if tid is not None:
                 # Never ask Transmission to delete local data. Reconcile before touching files.
+                m._remember(h,r,False)
+                m._cancel_restart(h)
                 m.service._rpc('torrent_remove',{'ids':[h],'delete_local_data':False})
                 if inventory_for(h,r) is not None: raise RuntimeError('Remocao nao confirmada; dados preservados')
                 m._active_external.pop(h,None)

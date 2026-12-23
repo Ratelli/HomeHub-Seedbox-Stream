@@ -18,6 +18,8 @@ import android.graphics.drawable.GradientDrawable
 import android.content.ClipboardManager
 import android.content.ClipData
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -42,6 +44,176 @@ import androidx.core.view.WindowInsetsCompat
 import java.net.Inet4Address
 
 class MainActivity : AppCompatActivity() {
+
+    private lateinit var localImportButton: Button
+
+    private lateinit var treeImportButton: Button
+    private lateinit var importMeter: android.widget.ProgressBar
+    private lateinit var cancelImport: Button
+    @Volatile private var cancelTree = false
+
+    private fun pickLocalTree() {
+        if (setupInProgress || nativeWorking || HomeHubService.phase != HomeHubService.Phase.STOPPED) return
+        try {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivityForResult(picker, 314)
+        } catch (_: Exception) {
+            storageStatus.text = "Seletor de pastas indisponível neste Android. Use Enviar pasta no navegador."
+        }
+    }
+
+    private fun confirmLocalTree(uri: Uri) {
+        require(uri.scheme == "content" && uri.authority == "com.android.externalstorage.documents")
+        val id = DocumentsContract.getTreeDocumentId(uri)
+        val volume = id.substringBefore(':')
+        val path = id.substringAfter(':', "")
+        require(volume.matches(Regex("[a-zA-Z0-9-]{1,64}")) && !volume.equals("primary", true))
+        require(path.isNotBlank() && path.none { it.isISOControl() })
+        val name = path.substringAfterLast('/')
+        AlertDialog.Builder(this).setTitle("Copiar pasta do HD?")
+            .setMessage("HD $volume\n$path\n\nSelecione a pasta com o mesmo nome da raiz do torrent. A cópia incluirá $name e suas subpastas. Deixe o .torrent fora dela.\n\nAté 5.000 arquivos e 200 GiB. O original será preservado. É necessário espaço para outra cópia. Mantenha a tela aberta e o HD conectado.")
+            .setPositiveButton("Copiar") { _, _ -> copyLocalFile(uri, volume, name, id) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    // Only descendants of the system picker grant can be enumerated or opened.
+    inner class TreeInput(private val uri: Uri, private val root: String) {
+        private fun validate(id: String) {
+            require(id == root || id.startsWith("$root/"))
+            require(id.substringAfter(':').split('/').none { it.isEmpty() || it == "." || it == ".." })
+        }
+
+        fun childrenJson(parent: String, remaining: Int): String {
+            validate(parent)
+            val query = DocumentsContract.buildChildDocumentsUriUsingTree(uri, parent)
+            val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
+                Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE)
+            val rows = JSONArray()
+            requireNotNull(contentResolver.query(query, columns, null, null, null)).use { c ->
+                while (c.moveToNext()) {
+                    require(rows.length() < remaining && !stopRequested())
+                    val key = requireNotNull(c.getString(0))
+                    val label = requireNotNull(c.getString(1))
+                    require(key == "$parent/$label" && '/' !in label)
+                    validate(key)
+                    val dir = c.getString(2) == Document.MIME_TYPE_DIR
+                    require(dir || !c.isNull(3))
+                    rows.put(JSONArray().put(key).put(label).put(dir).put(if (dir) 0L else c.getLong(3)))
+                }
+                require(!c.extras.getBoolean(DocumentsContract.EXTRA_LOADING, false))
+            }
+            return rows.toString()
+        }
+
+        fun openReadFd(key: String): Int {
+            validate(key)
+            require(key != root && !stopRequested())
+            val doc = DocumentsContract.buildDocumentUriUsingTree(uri, key)
+            return requireNotNull(contentResolver.openFileDescriptor(doc, "r")).use { it.detachFd() }
+        }
+
+        fun stopRequested(): Boolean = cancelTree || isFinishing || isDestroyed ||
+            HomeHubService.phase != HomeHubService.Phase.STOPPED
+
+        fun reportCopy(percent: Int, message: String) {
+            runOnUiThread {
+                if (setupInProgress && !isDestroyed && !isFinishing && !cancelTree) {
+                    importMeter.isIndeterminate = false
+                    importMeter.progress = percent
+                    storageStatus.text = message
+                }
+            }
+        }
+    }
+
+    private fun pickLocalFile() {
+        if (setupInProgress || nativeWorking || HomeHubService.phase != HomeHubService.Phase.STOPPED) return
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+        }
+        try {
+            startActivityForResult(picker, 313)
+        } catch (_: Exception) {
+            storageStatus.text = "Seletor do Android indisponível. Use o envio pelo navegador ou o utilitário para PC."
+        }
+    }
+
+    private fun confirmLocalFile(uri: Uri) {
+        if (uri.scheme != "content" || uri.authority != "com.android.externalstorage.documents" ||
+            !android.provider.DocumentsContract.isDocumentUri(this, uri)) {
+            storageStatus.text = "Selecione o arquivo no HD pelo seletor de armazenamento do Android."
+            return
+        }
+        val id = android.provider.DocumentsContract.getDocumentId(uri)
+        val volume = id.substringBefore(':')
+        val name = id.substringAfter(':', "").substringAfterLast('/')
+        if (!volume.matches(Regex("[a-zA-Z0-9-]{1,64}")) || volume == "primary" ||
+            name.isBlank() || name.endsWith(".torrent", true) || name.any { it.isISOControl() }) {
+            storageStatus.text = "Selecione o conteúdo original no volume externo."
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Criar cópia independente?")
+            .setMessage("Arquivo: $name\nHD: $volume\n\nO original será preservado. É necessário espaço para outra cópia. Mantenha a tela aberta até terminar. Nenhum torrent será iniciado.")
+            .setPositiveButton("Copiar") { _, _ -> copyLocalFile(uri, volume, name) }
+            .setNegativeButton("Cancelar", null).show()
+    }
+
+    fun updateProgress(value: Int) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed && setupInProgress) {
+                importMeter.isIndeterminate = false
+                importMeter.progress = value
+                storageStatus.text = if (value < 50) "Copiando no HD · $value% do total" else "Conferindo no HD · $value% do total"
+            }
+        }
+    }
+
+    private fun copyLocalFile(uri: Uri, volume: String, name: String, treeId: String? = null) {
+        if (setupInProgress || nativeWorking || HomeHubService.phase != HomeHubService.Phase.STOPPED) return
+        setupInProgress = true
+        cancelTree = false
+        importMeter.visibility = View.VISIBLE
+        importMeter.isIndeterminate = true
+        cancelImport.visibility = if (treeId != null) View.VISIBLE else View.GONE
+        cancelImport.isEnabled = true
+        storageStatus.text = if (treeId != null) "Conferindo a pasta e o espaço no HD…" else "Abrindo arquivo do HD…"
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        renderState()
+        val context = applicationContext
+        Thread {
+            val message = try {
+                synchronized(Python::class.java) {
+                    if (!Python.isStarted()) Python.start(AndroidPlatform(context))
+                }
+                if (treeId != null) {
+                    Python.getInstance().getModule("homehub_web.local_import")
+                        .callAttr("import_tree", context, volume, treeId, TreeInput(uri, treeId)).toString()
+                } else requireNotNull(context.contentResolver.openFileDescriptor(uri, "r")).use { input ->
+                    Python.getInstance().getModule("homehub_web.local_import")
+                        .callAttr("import_document", context, input.fd, volume, name, this@MainActivity).toString()
+                }
+            } catch (_: Exception) {
+                "Não foi possível concluir a cópia local. Confira o HD e o acesso ao arquivo."
+            }
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    setupInProgress = false
+                    importMeter.visibility = View.GONE
+                    cancelImport.visibility = View.GONE
+                    storageStatus.text = message
+                    renderState()
+                    AlertDialog.Builder(this).setTitle("Importação local").setMessage(message)
+                        .setPositiveButton("Fechar", null).show()
+                }
+            }
+        }.start()
+    }
 
     private var setupInProgress = false
     private var pendingStorageStart = false
@@ -236,7 +408,21 @@ class MainActivity : AppCompatActivity() {
             13f, muted)
         storageAuthorizeButton = control("Autorizar armazenamento") { requestStorageAccess() }
         storagePrepareButton = control("Preparar pastas do HomeHub") { prepareStorage(false) }
-        for (button in listOf(storageAuthorizeButton, storagePrepareButton)) {
+        localImportButton = control("Copiar arquivo do HD") { pickLocalFile() }
+        treeImportButton = control("Copiar pasta do HD") { pickLocalTree() }
+        text(storageDetails, "Com o servidor parado, selecione o conteúdo original no HD. A cópia independente preserva os nomes e subpastas.", 13f, muted)
+        importMeter = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            visibility = View.GONE
+        }
+        storageDetails.addView(importMeter, LinearLayout.LayoutParams(-1, dp(16)))
+        cancelImport = control("Cancelar cópia") {
+            cancelTree = true
+            cancelImport.isEnabled = false
+            storageStatus.text = "Cancelando cópia…"
+        }
+        cancelImport.visibility = View.GONE
+        for (button in listOf(storageAuthorizeButton, storagePrepareButton, localImportButton, treeImportButton, cancelImport)) {
             storageDetails.addView(button, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         }
         text(layout, "HomeHub · ${info.versionName}", 12f, muted).apply { gravity = Gravity.CENTER; setPadding(0, dp(12), 0, dp(8)) }
@@ -328,9 +514,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openBatterySettings() {
-        openGuideSettings(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            Uri.parse("package:$packageName")),
-            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appDetailsIntent())
+        openGuideSettings(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), appDetailsIntent())
     }
 
     private fun openMiuiAutostart() {
@@ -389,7 +573,7 @@ class MainActivity : AppCompatActivity() {
             }
             item("Armazenamento", storageAuthorized(), "Necessário para Torrents e Arquivos gerais.", "Autorizar armazenamento") { requestStorageAccess() }
             item("Notificações", notificationsAuthorized(), "Permita a notificação do servidor.", "Autorizar notificações") { openNotificationSettings() }
-            item("Bateria (Android)", batteryExempt(), "Permita funcionamento em segundo plano.", "Configurar bateria") { openBatterySettings() }
+            item("Bateria (Android)", batteryExempt(), "Na lista de aplicativos, escolha HomeHub e desative a otimização se desejar manter o servidor ativo.", "Configurar bateria") { openBatterySettings() }
             item("Iniciar ao ligar o dispositivo", homeSettings().getBoolean("boot_enabled", false), "Opcional. Você pode desativar na tela inicial do aplicativo.", "Ativar início automático") {
                 bootSwitch.isChecked = true
                 guideRefresh?.invoke()
@@ -512,6 +696,14 @@ class MainActivity : AppCompatActivity() {
     @Suppress("DEPRECATION")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 314 && resultCode == RESULT_OK) {
+            try { data?.data?.let { confirmLocalTree(it) } }
+            catch (_: Exception) { storageStatus.text = "Selecione uma subpasta de conteúdo no volume externo." }
+        }
+        if (requestCode == 313 && resultCode == RESULT_OK) {
+            try { data?.data?.let { confirmLocalFile(it) } }
+            catch (_: Exception) { storageStatus.text = "Seleção de arquivo inválida." }
+        }
         if (requestCode == 131) afterStoragePermission()
     }
 
@@ -969,6 +1161,8 @@ class MainActivity : AppCompatActivity() {
         }
         val busy = nativeWorking || setupInProgress || pendingStorageStart
         val storageIdle = !busy && (running || phase == HomeHubService.Phase.STOPPED || phase == HomeHubService.Phase.ERROR)
+        localImportButton.isEnabled = !busy && phase == HomeHubService.Phase.STOPPED
+        treeImportButton.isEnabled = localImportButton.isEnabled
         storageAuthorizeButton.isEnabled = storageIdle
         storagePrepareButton.isEnabled = storageIdle
         startButton.text = if (adminConfigured()) "Iniciar servidor" else "Configurar administrador"

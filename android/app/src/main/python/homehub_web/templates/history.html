@@ -46,7 +46,16 @@ Histórico | HomeHub
 
 <section class="card section-card">
 
+    <details class="rc-session">
+        <summary>Estabilidade da sessão</summary>
+        <p class="section-note" id="session-summary">Aguardando coleta…</p>
+        <p class="section-note">Os contadores reiniciam com o servidor. Uma consulta indisponível pode indicar que o Transmission estava ocupado.</p>
+        <a class="settings-button" href="{{ url_for('history.session_report') }}">Baixar relatório</a>
+    </details>
+</section>
+<section class="card section-card">
     <h2>Histórico de métricas</h2>
+    <p class="section-note" id="history-coverage"></p>
 
     <div class="torrent-toolbar">
 

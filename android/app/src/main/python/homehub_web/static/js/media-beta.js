@@ -4,6 +4,14 @@ const MEDIA_SERVICE_URL =
     "/api/media/service";
 
 let mediaTimer = null;
+async function mediaFetch(url, options) {
+    const response = await mediaFetch(url, options);
+    if (response.status === 401) {
+        location.replace("/login");
+        throw new Error("Sessão expirada. Entre novamente.");
+    }
+    return response;
+}
 let mediaRequestVersion = 0;
 let mediaActionInProgress = false;
 let mediaFolderActionInProgress = false;
@@ -339,11 +347,11 @@ async function executeMediaAction(action) {
     }
 
     const labels = {
-        start: "iniciar",
-        stop: "parar",
-        restart: "reiniciar",
+        start: "iniciar o",
+        stop: "parar o",
+        restart: "reiniciar o",
         rescan: "atualizar a biblioteca do",
-        rebuild: "reconstruir o indice do"
+        rebuild: "reconstruir o índice do"
     };
 
     if (!labels[action]) {
@@ -351,7 +359,7 @@ async function executeMediaAction(action) {
     }
 
     let message =
-        `Deseja ${labels[action]} o servidor de mídia?`;
+        `Deseja ${labels[action]} servidor de mídia?`;
 
     if (action !== "start") {
 
@@ -359,7 +367,7 @@ async function executeMediaAction(action) {
             "\n\nReproduções em andamento serão interrompidas.";
     }
 
-    if (action === "rebuild") message += "\n\nO indice e os marcadores de reproducao serao apagados; os arquivos permanecem.";
+    if (action === "rebuild") message += "\n\nO servidor apagará o índice e os marcadores de reprodução. Os arquivos serão preservados.";
     if (!window.confirm(message)) {
         return;
     }
@@ -381,7 +389,7 @@ async function executeMediaAction(action) {
 
     try {
 
-        const response = await fetch(
+        const response = await mediaFetch(
             `${MEDIA_SERVICE_URL}/${action}`,
             {
                 method: "POST",
@@ -396,7 +404,7 @@ async function executeMediaAction(action) {
                     confirm: true
                 }),
 
-                signal: AbortSignal.timeout(30000)
+                signal: AbortSignal.timeout(120000)
             }
         );
 
@@ -472,7 +480,7 @@ document.addEventListener(
 );
 
 async function shareState(){
-    const response=await fetch("/api/media/folders/manage",{cache:"no-store",signal:AbortSignal.timeout(20000)});
+    const response=await mediaFetch("/api/media/folders/manage",{cache:"no-store",signal:AbortSignal.timeout(20000)});
     const state=await response.json();if(!response.ok||!state.success)throw new Error(state.message||"Compartilhamentos indisponíveis");return state;
 }
 async function refreshShareRoots(){
@@ -485,10 +493,10 @@ async function changeShare(action){
     if(!window.confirm(action.action==="remove"?"Remover somente o compartilhamento? Os arquivos serão preservados. A reprodução pode ser interrompida.":action.root==="downloads"?"Compartilhar todos os vídeos, músicas e imagens de Downloads na rede local, inclusive arquivos pessoais baixados por outros aplicativos? O DLNA pode reiniciar.":"Aplicar compartilhamento na rede local? O DLNA pode reiniciar."))return;
     mediaFolderActionInProgress=true;cancelVisibleRefresh(mediaTimer);mediaRequestVersion++;updateMediaButtons();
     setText("media-share-feedback","Aplicando...");
-    try{const state=await shareState();const response=await fetch("/api/media/folders/manage",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":getCsrfToken(),"X-Home-Server-Action":"1"},body:JSON.stringify({...action,expected_revision:state.revision,confirm:true}),signal:AbortSignal.timeout(60000)});
+    try{const state=await shareState();const response=await mediaFetch("/api/media/folders/manage",{method:"POST",headers:{"Content-Type":"application/json","X-CSRF-Token":getCsrfToken(),"X-Home-Server-Action":"1"},body:JSON.stringify({...action,expected_revision:state.revision,confirm:true}),signal:AbortSignal.timeout(60000)});
         const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||"Alteração não confirmada");
         if(action.action==="add")document.getElementById("media-share-path").value="";
-        setText("media-share-feedback","Configuração salva. Aguarde a indexação.");
+        setText("media-share-feedback",action.action==="remove"?"Compartilhamento removido. Os arquivos foram preservados.":"Configuração salva. Aguarde a indexação.");
     }catch(error){setText("media-share-feedback",error.message);}
     finally{mediaFolderActionInProgress=false;document.activeElement?.blur();updateMediaButtons();await refreshMedia();}
 }

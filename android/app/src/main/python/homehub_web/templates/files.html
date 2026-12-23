@@ -72,11 +72,22 @@ Arquivos | HomeHub
 #seed-panel #seed-log[data-state="error"]{color:var(--red)}
 #seed-panel #seed-log[data-state="ok"]{color:var(--green)}
 #seed-panel details{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:8px}
+#seed-panel [hidden]{display:none!important}
+#seed-panel #seed-open{border-color:transparent;padding-inline:6px}
+#seed-panel #seed-modal{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:12px;padding:20px;width:min(470px,92vw);margin:auto;box-shadow:0 20px 60px #0006}
+#seed-modal::backdrop{background:#020812aa}
+#seed-panel #seed-modal select{display:block;width:100%;margin:14px 0}
+#seed-panel #seed-modal p{color:var(--muted);font-size:13px;line-height:1.5;margin:10px 0}
+#seed-panel #seed-close{border:none;font-size:22px;height:28px;padding:0 6px}
+#seed-panel #seed-prepare{background:var(--blue);color:var(--background)}
+#seed-panel #seed-modal .seed-controls{justify-content:space-between}
+#seed-panel progress{width:100%;accent-color:var(--green);height:10px;margin-top:12px}
+#seed-panel #seed-cancel{color:var(--red);border-color:var(--red)}
 #seed-panel summary{cursor:pointer;color:var(--blue)}
 @media(max-width:720px){ #seed-panel select,#seed-panel button{flex:1 1 100%;width:100%}}
 </style>
 <section class="card section-card" id="seed-panel">
-<div class="seed-heading"><h2>Importar para Torrents</h2><span class="seed-limit">Até 5 GiB e 128 arquivos por envio</span></div>
+<div class="seed-heading"><h2>Importar para Torrents</h2><span class="seed-limit">Até 200 GiB e 5.000 arquivos por envio</span></div>
 <div class="seed-controls">
 <select id="seed-root" aria-label="Destino em Torrents"></select>
 <input hidden id="seed-files" type="file" multiple>
@@ -84,10 +95,30 @@ Arquivos | HomeHub
 <input hidden id="seed-meta" type="file" accept=".torrent">
 <button type="button" id="seed-one">{{ icon("upload", 17) }} Enviar arquivos</button>
 <button type="button" id="seed-tree">{{ icon("folder", 17) }} Enviar pasta</button>
-<button type="button" disabled id="seed-preview">{{ icon("refresh", 17) }} Verificar peças</button>
+<button type="button" disabled id="seed-preview">{{ icon("refresh", 17) }} Conferir arquivos</button>
 <button type="button" hidden id="seed-register" style="display:none">Preparar seed</button>
+<button type="button" id="seed-open" hidden aria-haspopup="dialog" aria-controls="seed-modal">{{ icon("server", 17) }} Usar pasta do disco</button>
+<button type="button" hidden id="seed-pause">Pausar</button>
+<button type="button" hidden id="seed-continue">Continuar</button>
+<button type="button" hidden id="seed-cancel">Cancelar envio</button>
 </div>
-<p id="seed-log" role="status">Escolha o destino. Cada envio cria uma pasta nova. Mantenha o Transmission ligado.</p>
+<progress hidden id="seed-progress" max="1" value="0" aria-label="Progresso do envio"></progress>
+<dialog id="seed-modal" aria-labelledby="seed-title">
+<div class="seed-heading"><h2 id="seed-title">Usar pasta do disco</h2><button type="button" id="seed-close" aria-label="Fechar">×</button></div>
+<p id="seed-destination"></p>
+<p id="seed-hint"></p>
+<select id="seed-folders" aria-label="Pasta de importação no disco"><option value="">Selecionar pasta já no disco</option></select>
+<div class="seed-controls">
+<button type="button" id="seed-prepare" disabled>{{ icon("folder-plus", 17) }} Criar pasta no disco</button>
+<button type="button" id="seed-disk" disabled>{{ icon("refresh", 17) }} Atualizar lista</button>
+</div>
+</dialog>
+<div hidden id="seed-check" style="margin-top:14px">
+<div class="seed-heading" style="margin-bottom:0"><strong id="seed-phase"></strong><strong id="seed-percent" style="color:var(--green)"></strong></div>
+<progress id="seed-meter" max="1" aria-label="Progresso da verificação"></progress>
+<div id="seed-stats" style="font-size:13px;color:var(--muted);line-height:1.6;margin-top:5px"></div>
+</div>
+<p id="seed-log" role="status">Escolha o destino e mantenha o Transmission ligado.</p>
 <details hidden id="seed-details"><summary>Detalhes da gravação</summary><div id="seed-info"></div></details>
 </section>
 <section class="card section-card"
@@ -828,7 +859,7 @@ Envios sequenciais, sem sobrescrever arquivos. Mantenha esta página aberta.
 
 {% block scripts %}
 
-<script src="{{ url_for('static', filename='js/files.js') }}?v=2305">
+<script src="{{ url_for('static', filename='js/files.js') }}?v=100dev17">
 </script>
 
 <script src="{{ url_for('static', filename='js/uploads.js') }}">

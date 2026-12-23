@@ -111,8 +111,8 @@ def delete_prepare():
 def delete_execute():
     if request.headers.get('Origin')!=f'http://{request.host}':return jsonify(success=False,message='Origem invalida'),403
     data=request.get_json(silent=True)
-    if not isinstance(data,dict) or set(data)!={'hash','token'}:return jsonify(success=False,message='Parametros invalidos'),400
-    return handle(lambda:deletion.execute(data['hash'],data['token']))
+    if not isinstance(data,dict) or set(data) not in ({'hash','token'},{'hash','token','confirm_import'}):return jsonify(success=False,message='Parametros invalidos'),400
+    return handle(lambda:deletion.execute(data['hash'],data['token'],confirm_import=data.get('confirm_import') is True))
 
 
 @bp.get('/details/<h>/<tab>')

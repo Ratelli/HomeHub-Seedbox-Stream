@@ -45,9 +45,9 @@ def save_settings(db_path, interval, retention, expected, confirm_reduction):
     with SETTINGS_LOCK:
         current = load_settings(db_path)
         if expected != current:
-            raise RuntimeError("Preferencias alteradas; recarregue")
+            raise RuntimeError("As preferências mudaram. Recarregue a página.")
         if retention < current["history_retention_hours"] and confirm_reduction is not True:
-            raise ValueError("Confirme a reducao da retencao")
+            raise ValueError("Confirme a redução do prazo de retenção.")
         path = db_path.with_name("history-settings.json")
         fd, name = tempfile.mkstemp(prefix="history-settings-", dir=path.parent)
         try:
@@ -212,8 +212,15 @@ def cleanup_old_metrics(
     db_path=HISTORY_DB_PATH
 ):
 
+    with SETTINGS_LOCK:
+        return _cleanup_locked(retention_hours, db_path)
+
+
+def _cleanup_locked(retention_hours, db_path):
     if retention_hours is None:
         retention_hours = load_settings(db_path)["history_retention_hours"]
+    if type(retention_hours) is not int or retention_hours not in RETENTIONS:
+        raise ValueError("Prazo de retenção inválido")
     cutoff = int(
         time.time() - retention_hours * 3600
     )

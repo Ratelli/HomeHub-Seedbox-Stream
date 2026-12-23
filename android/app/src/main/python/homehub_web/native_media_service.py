@@ -24,7 +24,7 @@ from .network_beta18 import lan_interface
 PORT = 18200
 NAME = 'HomeHub: Seedbox & Stream'
 INTERFACE = None
-EXPECTED_SHA256 = expected_native_hash({4: "6f53ccfdcd4a1e5ad117b097688780d10c768939a1d39178f06a2ddf29316bdc", 8: "6843cc69bc7c0ce486a04bb28c7bc310bc76a31d2f493983b3442e040fe1faeb"})
+EXPECTED_SHA256 = expected_native_hash({4: "d8401d16ade621bed3f79083390ce638a8d558b0beeae7fd1b1a2c89a6b189b0", 8: "dc538f6b36d7f3f51d3eaa0814bee92220e94ea60fbc0669b361b77c9ed5860c"})
 ICON_HASHES = {
     '/icons/sm.png':'b174abbd0ff9af51550e09b42e6502901b734f6872804d6372e93a2213b1788a',
     '/icons/lrg.png':'3b742ec6073f437e6341ce7194220cf5fe96164f5d71e5f724f002ae3df751cc',
@@ -155,9 +155,13 @@ def configuration(directory, roots, value):
         'enable_tivo=no', 'wide_links=no', 'max_connections=10', ''))
 
 
-def index_signature(config, roots):
+# The SQL projection changes browsing only. Preserve the existing index and
+# playback bookmarks when the RC1 configuration and storage identity match.
+RC1_ENGINE = expected_native_hash({4: "6f53ccfdcd4a1e5ad117b097688780d10c768939a1d39178f06a2ddf29316bdc", 8: "6843cc69bc7c0ce486a04bb28c7bc310bc76a31d2f493983b3442e040fe1faeb"})
+
+def index_signature(config, roots, engine=EXPECTED_SHA256):
     # A new motor, changed configuration or volume identity requires a fresh index.
-    data = json.dumps([EXPECTED_SHA256, config, [(rid, str(p), key) for rid,p,key in roots]], sort_keys=True)
+    data = json.dumps([engine, config, [(rid, str(p), key) for rid,p,key in roots]], sort_keys=True)
     return hashlib.sha256(data.encode()).hexdigest()
 
 
@@ -274,7 +278,7 @@ def _start_locked(force_rebuild=False):
         signature = index_signature(content, roots)
         marker = _directory / 'index-signature-v2'
         previous = marker.read_text().strip() if marker.is_file() else None
-        rebuild = force_rebuild or previous != signature
+        rebuild = force_rebuild or previous not in (signature, index_signature(content, roots, RC1_ENGINE))
         # Invalidate before launch so a failed launch cannot commit a stale signature.
         marker.unlink(missing_ok=True)
         atomic_text(config, content)

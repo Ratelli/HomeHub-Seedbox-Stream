@@ -18,8 +18,8 @@ android {
         // ARM64 below API 29 blocked in Activity.
         minSdk = 24
         targetSdk = 36
-        versionCode = 84
-        versionName = "0.1.2-beta"
+        versionCode = 102
+        versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -46,15 +46,30 @@ def set_file(h,index,operation):
         manager.ensure_not_preparing(h)
         manager.check_live();t=manager.find(h)
         if manager.load_record(h).get('reuse_pending'):raise PermissionError('Selecao bloqueada durante reaproveitamento')
-        if t['status']!=0:raise ValueError('Pause o torrent primeiro')
-        with manager.authorized(t):
+        live=t['status']!=0
+        if live and operation in ('want','skip'):
+            raise ValueError('Pause o torrent para alterar a seleção.')
+        if t['status'] not in (0,3,4,5,6) or h in manager._seed_jobs:
+            raise ValueError('Aguarde o fim da verificação ou da retomada.')
+        with manager.authorized(t,live_priority=live,check_capacity=not live):
             files=file_rows(h)
             if index>=len(files):raise ValueError('Indice invalido')
             if operation=='skip' and files[index]['wanted'] and sum(f['wanted'] for f in files)<=1:
                 raise ValueError('Mantenha pelo menos um arquivo selecionado')
             key={'want':'files_wanted','skip':'files_unwanted','low':'priority_low','normal':'priority_normal','high':'priority_high'}[operation]
+            if live:
+                current=manager.find(h)
+                if (current['id']!=t['id'] or current['status'] not in (3,4,5,6)
+                    or current['download_dir']!=t['download_dir'] or current['metadata_percent_complete']!=1):
+                    raise PermissionError('Estado alterado. Atualize a lista.')
+                record=manager.load_record(h)
+                if record.get('root_id','torrents')!='torrents':
+                    manager.validate_active_external_mount(h,manager._active_external.get(h),record)
             service._rpc('torrent_set',{'ids':[h],key:[index]})
-            row=file_rows(h)[index]
+            after=file_rows(h)
+            if live and [(x['name'],x['wanted']) for x in after]!=[(x['name'],x['wanted']) for x in files]:
+                raise RuntimeError('Seleção alterada durante a operação')
+            row=after[index]
             if ((operation in ('want','skip') and row['wanted']!=(operation=='want')) or
                 (operation in ('low','normal','high') and row['priority']!={'low':-1,'normal':0,'high':1}[operation])):
                 raise RuntimeError('Alteracao nao confirmada')
@@ -98,4 +113,6 @@ def stats(reset=False):
                 'uploaded':up,'downloaded':down,'ratio':up/down if down else None,
                 'total':integer(data,'torrent_count'),'active':integer(data,'active_torrent_count'),
                 'paused':integer(data,'paused_torrent_count'),'seconds':integer(current,'seconds_active'),
+                'session_uploaded':integer(current,'uploaded_bytes'),
+                'session_downloaded':integer(current,'downloaded_bytes'),
                 'baseline':path.exists(),'reset_at':ref.get('reset_at') if type(ref.get('reset_at')) is int and ref['reset_at']>0 else None}

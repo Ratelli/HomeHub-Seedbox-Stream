@@ -280,6 +280,25 @@ function createHistoryCharts() {
 
 
 function updateHistoryStatus(data) {
+    const report = data.stability;
+    if (report) {
+        const tr = report.processes.transmission, dlna = report.processes.dlna;
+        setText("session-summary", [
+            "Tempo de sessão " + formatDuration(report.session_seconds),
+            formatNumber(report.samples, 0) + " coletas",
+            "Maior intervalo " + formatNumber(report.max_gap_seconds, 1) + " s",
+            "Falhas de coleta " + report.collection_errors,
+            "Consultas indisponíveis " + report.transmission_rpc_missing,
+            "Trocas de processo (Transmission / DLNA) " + tr.pid_changes + " / " + dlna.pid_changes
+        ].join(" · "));
+    }
+    const coverage = data.first_record != null
+        ? "Primeira coleta armazenada em " + formatHistoryDate(data.first_record, true) + "."
+        : "Ainda não há registros.";
+    setText("history-coverage", coverage + " A limpeza automática segue o prazo de retenção.");
+    const status = data.sampling_paused ? "Coleta pausada"
+        : data.worker_running === false ? "Coletor parado"
+        : data.collection_recent ? "Coleta ativa" : "Sem coleta recente";
 
     setText(
         "history-total",
@@ -305,9 +324,7 @@ function updateHistoryStatus(data) {
 
     setText(
         "history-status",
-        data.collection_recent
-            ? "Coleta ativa"
-            : "Sem coleta recente"
+        status
     );
 
     setColor(

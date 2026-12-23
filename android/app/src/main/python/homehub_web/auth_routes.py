@@ -52,7 +52,7 @@ def validate_csrf():
         or request.form.get("csrf_token")
     )
 
-    if not expected or not supplied:
+    if not isinstance(expected, str) or not isinstance(supplied, str) or not expected or not supplied:
         return False
 
     return secrets.compare_digest(
@@ -152,7 +152,7 @@ def require_authentication():
 
         return jsonify({
             "success": False,
-            "message": "Autenticacao indisponivel"
+            "message": "Autenticação indisponível."
         }), 503
 
     if (
@@ -171,7 +171,7 @@ def require_authentication():
 
             return jsonify({
                 "success": False,
-                "message": "Sessao invalida ou expirada"
+                "message": "Sessão inválida ou expirada. Entre novamente."
             }), 401
 
         return redirect(url_for("auth.login"))
@@ -182,7 +182,7 @@ def require_authentication():
 
             return jsonify({
                 "success": False,
-                "message": "Token CSRF invalido"
+                "message": "Não foi possível validar a solicitação. Recarregue a página."
             }), 403
 
 
