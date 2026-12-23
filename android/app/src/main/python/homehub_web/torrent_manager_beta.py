@@ -578,15 +578,34 @@ def validate_tree(fd, files, marker=None):
     walk(fd,'')
 
 
+def _pending_allocation(t,r):
+    # Never give credit for unverified data or rely on percent_done. Include
+    # paused downloads and unselected files so later selection remains covered.
+    total=r['total']
+    if type(total)!=int or total<0 or total!=sum(r['files'].values()):
+        raise ValueError('Inventário de tamanhos inválido')
+    valid=t.get('have_valid')
+    if (t.get('download_dir')!=r['directory'] or t.get('hash_string')!=r['hash']
+        or t.get('metadata_percent_complete')!=1 or t.get('total_size')!=total
+        or t.get('error')!=0 or t.get('status') not in (0,3,4,5,6)
+        or type(valid)!=int or not 0<=valid<=total):
+        return total
+    return total-valid
+
+
 def capacity(fd,extra=0,root_id='torrents'):
-    # Deliberately conservative: count full sizes of registered torrents, not just remaining bytes.
-    total=extra
-    for t in inventory(['id','hash_string']):
-        record=load_record(t['hash_string'])
-        if record.get('root_id','torrents')==root_id:
-            if 'import_folder' not in record:total+=record['total']
+    if type(extra)!=int or extra<0:raise ValueError('Reserva solicitada inválida')
+    pending=0
+    for t in inventory(SUMMARY+['have_valid']):
+        r=load_record(t['hash_string'])
+        if r.get('root_id','torrents')!=root_id or 'import_folder' in r:continue
+        pending+=_pending_allocation(t,r)
     s=os.fstatvfs(fd)
-    if total+RESERVE>s.f_bavail*s.f_frsize: raise ValueError('Espaco insuficiente para reserva conservadora dos torrents')
+    free=s.f_bavail*s.f_frsize
+    if extra+pending+RESERVE>free:
+        mib=1024**2
+        raise ValueError(f'Espaço insuficiente. Livres {free/mib:.2f} MiB, pendentes {pending/mib:.2f} MiB, '
+                         f'pedido {extra/mib:.2f} MiB, margem {RESERVE/mib:.0f} MiB.')
 
 
 @contextmanager
@@ -819,7 +838,8 @@ def add(content, root_id='torrents', selection=None, expected_hash=None, *, seed
             confirm_selection(h,target,m,wanted)
             service.record_guard('add_selection_confirmed',0)
             if seed_binding is not None:
-                if not _adopt_add_check(h,target,m,wanted,validate_source):action(h,'verify')
+                if not _adopt_add_check(h,target,m,wanted,validate_source):action(h,'verify',initial=True)
+                else:service.record_guard('verify_transmission_import')
                 return {'success':True,'hash':h,'started':False,'verifying':True}
             added = reply.get('torrent_added') if isinstance(reply, dict) else None
             confirmed = isinstance(added, dict) and added.get('hash_string') == h and added.get('id') == t['id']
@@ -943,6 +963,7 @@ def _prepare_files(child, files, check, progress, limit=storage.FAT_LIMIT):
 
 
 def _prepared_sizes(child,files):
+    final_names=True
     # Fast, read-only check after the worker: both names are supported, never
     # accept a pair, a link, a missing file or an incorrect logical size.
     for path,size in files.items():
@@ -954,11 +975,14 @@ def _prepared_sizes(child,files):
                 os.close(fd);fd=sub
             found=[]
             for name in (parts[-1],parts[-1]+'.part'):
-                try:found.append(os.stat(name,dir_fd=fd,follow_symlinks=False))
+                try:
+                    found.append(os.stat(name,dir_fd=fd,follow_symlinks=False))
+                    if name!=parts[-1]:final_names=False
                 except FileNotFoundError:pass
             if len(found)!=1 or not stat.S_ISREG(found[0].st_mode) or found[0].st_nlink!=1 or found[0].st_size!=size or found[0].st_dev!=os.fstat(child).st_dev:
                 raise PermissionError('Preparacao incompleta ou arquivo divergente')
         finally:os.close(fd)
+    return final_names
 
 
 def selected_preparation_plan(record, detail, limit=storage.FAT_LIMIT):
@@ -1081,6 +1105,49 @@ def _run_preparation(job, record, token):
                 _preparation=None
 
 
+def _external_complete_row(t,r,plan,proc):
+    # Caller owns service._guard. No approval by rounded percent_done.
+    h=t['hash_string']
+    row=find(h,SUMMARY+REUSE_STATUS_FIELDS)
+    if (r.get('root_id','torrents')=='torrents' or r.get('seed_only') or r.get('reuse_pending')
+        or 'import_folder' in r or not r.get('directory_marker') or r.get('marker_pending')
+        or not r.get('volume_identity') or r['hash']!=h or proc is None
+        or proc is not service._process or proc.poll() is not None
+        or row.get('hash_string')!=h or row.get('id')!=t['id'] or row.get('status')!=0
+        or row.get('download_dir')!=r['directory'] or row.get('metadata_percent_complete')!=1):
+        raise PermissionError('Torrent ou vínculo externo alterado')
+    if (plan['wanted_count']!=len(r['files']) or plan['files']!=r['files']
+        or not _native_idle_or_done(row) or not _complete_for_restart(row,r)):
+        return None
+    return row['homehub_verify_proof']
+
+
+def _resume_external_complete(t,r,plan,proc,proof,token):
+    # authorized() has finished (including descriptor exit checks).
+    h=t['hash_string']
+    service.read_resource_limits()
+    service.enforce_torrent_limits(h)
+    if (load_record(h)!=r or read_preparation_plan(t,r)!=plan
+        or _external_complete_row(t,r,plan,proc)!=proof or preparation_running()):
+        raise PermissionError('Estado alterado antes da retomada externa')
+    validate_active_external_mount(h,token,r)
+    _remember(h,r,True)
+    _active_external[h]=token
+    issued=False
+    try:
+        validate_active_external_mount(h,token,r)
+        issued=True
+        service._rpc('torrent_start',{'ids':[h]})
+    except BaseException:
+        try:
+            if issued:stop_external(h)
+            else:_active_external.pop(h,None)
+        finally:_remember(h,r,False)
+        raise
+    service.record_guard('external_complete_resume_no_prepare',0)
+    return {'success':True,'message':'Arquivos completos no HD externo. Retomada solicitada sem preparação.'}
+
+
 def begin_preparation(t,r):
     global _preparation
     if preparation_running():raise ValueError('Ja existe uma preparacao externa em andamento')
@@ -1091,10 +1158,20 @@ def begin_preparation(t,r):
         r=load_record(h)
         token=mount_token(rid,child)
         plan=read_preparation_plan(t,r)
+        proc=service._process
+        proof=_external_complete_row(t,r,plan,proc)
+        if proof is not None:
+            if not _prepared_sizes(child,plan['files']):
+                proof=None
+            else:
+                free=os.fstatvfs(child)
+                if free.f_bavail*free.f_frsize<RESERVE:raise OSError('Reserva insuficiente')
         counts={k:plan[k] for k in ('wanted_count','boundary_count','skipped_count')}
         job={'hash':h,'process':service._process,'cancel':threading.Event(),'bytes':0,
              'total':sum(plan['files'].values()),'plan':plan,'counts':counts}
     _preparation_results.pop(h,None)
+    if proof is not None:
+        return _resume_external_complete(t,r,plan,proc,proof,token)
     _preparation=job
     try:
         threading.Thread(target=_run_preparation,args=(job,r,token),name='homehub-external-prepare',daemon=True).start()
@@ -1221,7 +1298,7 @@ def _resume_checked(t,r,nonce):
     return {'success':True,'message':'Retomada individual solicitada. Confira o estado atualizado.'}
 
 
-def action(h,command):
+def action(h,command,*,initial=False):
     valid_hash(h)
     if isinstance(command,str) and re.fullmatch('resume_verified_[0-9a-f]{32}',command):
         with service._guard:
@@ -1232,6 +1309,7 @@ def action(h,command):
         check_live(); t=find(h); r=load_record(h)
         if command=='verify' and any(x['status'] in (1,2) for x in inventory()):
             raise PermissionError('Outra verificação em andamento')
+        if command=='verify':service.record_guard('verify_homehub_import' if initial else 'verify_user_manual')
         if command in ('pause','verify','remove_keep'):
             _seed_jobs.pop(h,None)
             _restart_errors.pop(h,None)
@@ -1636,6 +1714,7 @@ def reuse_register_retained(content, root_id, expected_hash):
                 guard();check(child)
                 # Request a fresh piece check explicitly. Do not infer completion
                 # from paused status or file lengths; no start command is allowed.
+                service.record_guard('verify_homehub_reuse')
                 with authorized(t,check_capacity=False) as verify_child:
                     if root_id!='torrents':_active_external[h]=mount_token(root_id,verify_child)
                     service._rpc('torrent_verify',{'ids':[h]})
@@ -1653,7 +1732,7 @@ def reuse_register_retained(content, root_id, expected_hash):
         return {'success':True,'hash':h,'reuse_pending':True,'can_start':False,
                 'message':'Vinculo recadastrado; verificacao solicitada. Apos a pausa, clique em Verificar para habilitar a retomada individual.'}
 
-# Private intent is not a proof. Each new daemon must verify from disk.
+# Resume intent alone is never proof of seed integrity.
 _seed_jobs={}
 def _intent_path(h):
     return _registry_dir/('seed-'+valid_hash(h)+'.intent')
@@ -1704,14 +1783,20 @@ def _complete_for_restart(t,r):
 def _stamp(r,snapshot):
     return hashlib.sha256(json.dumps([r,snapshot],sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
+def _seed_stamp(r,snapshot):
+    # Mount IDs are ephemeral. Keep the durable binding and every file stamp.
+    # Live descriptor and external marker checks still run on each authorization.
+    return 'v2:'+_stamp(r,snapshot[4:])
+
 def _track_verified(t,r,snapshot):
     h=t['hash_string']
     try:
         if snapshot is not None and _complete_for_restart(t,r):
-            digest=_stamp(r,snapshot)
+            digest=_seed_stamp(r,snapshot) if r.get("seed_only") else _stamp(r,snapshot)
             _verified_active[h]=(service._process,t['id'],t['homehub_verify_proof'],digest)
             if r.get('seed_only') and _armed(h,r):
                 service._write_json(_registry_dir/('seed-'+valid_hash(h)+'.verified'),digest)
+                _sync_receipts(_registry_dir)
     except Exception:
         _verified_active.pop(h,None)
 
@@ -1751,18 +1836,28 @@ def _consume_clean(directory):
     _sync_receipts(directory)
     if isinstance(entries,dict):_clean_incoming.update(entries)
 
+def _native_idle_or_done(t):
+    p=t.get('homehub_verify_proof')
+    return type(p)==int and (p==0 or (8<=p<=0xffffffff and p&7==4))
+
 def _try_clean_start(t,r,child,job):
     h=t['hash_string']
     digest=job.pop('receipt',None)
     if not digest:
         job['reason']='no_receipt'
         return False
-    if not _complete_for_restart(t,r) or t.get('homehub_verify_proof')!=0:
+    proof=t.get('homehub_verify_proof')
+    if not _complete_for_restart(t,r) or not _native_idle_or_done(t):
         job['reason']='unchecked' if t.get('have_unchecked') else 'native_state'
         return False
     try:
         snap=_reuse_snapshot(t,r,child)
-        if _stamp(r,snap)!=digest:
+        if r.get('seed_only'):
+            _prepared_sizes(child,r['files'])
+            if digest!=_seed_baseline(h):
+                job['reason']='no_receipt'
+                return False
+        if _stamp(r,snap)!=digest and not (r.get('seed_only') and _seed_stamp(r,snap)==digest):
             job['reason']='metadata_changed'
             return False
     except Exception:
@@ -1781,7 +1876,7 @@ def _try_clean_start(t,r,child,job):
     service.enforce_torrent_limits(h)
     fields=SUMMARY+REUSE_STATUS_FIELDS+['downloaded_ever']
     row=find(h,fields)
-    if (row['status']!=0 or row['id']!=t['id'] or row.get('homehub_verify_proof')!=0
+    if (row['status']!=0 or row['id']!=t['id'] or row.get('homehub_verify_proof')!=proof
         or not _complete_for_restart(row,r) or not _armed(h,r) or load_record(h)!=r
         or _reuse_snapshot(row,r,child)!=snap):return False
     if rid!='torrents':validate_active_external_mount(h,_active_external[h],r)
@@ -1790,7 +1885,7 @@ def _try_clean_start(t,r,child,job):
         for _ in range(20):
             row=find(h,fields)
             if (row['id']!=t['id'] or row['status'] not in (0,5,6) or not _complete_for_restart(row,r)
-                or row.get('homehub_verify_proof')!=0 or service._process is not job['proc']):
+                or row.get('homehub_verify_proof')!=proof or service._process is not job['proc']):
                 raise PermissionError('Estado alterado durante retomada')
             if row['status'] in (5,6):
                 _track_verified(row,r,snap)
@@ -1807,17 +1902,19 @@ def _seed_baseline(h):
         f=_registry_dir/('seed-'+valid_hash(h)+'.verified')
         if f.is_symlink() or not f.is_file() or f.stat().st_size>100:return None
         digest=json.loads(f.read_text(encoding='utf8'))
-        if isinstance(digest,str) and re.fullmatch('[a-f0-9]{64}',digest):return digest
+        if isinstance(digest,str) and re.fullmatch('(?:v2:)?[a-f0-9]{64}',digest):return digest
     except (OSError,ValueError):pass
     return None
 
 def _native_download_ready(t,r):
-    if r.get('reuse_pending') or r.get('seed_only') or type(t.get('homehub_verify_proof'))!=int or t['homehub_verify_proof']!=0:return False
+    if r.get('reuse_pending') or r.get('seed_only') or not _native_idle_or_done(t):return False
     total=r['total']
     valid,left,size=(t.get(k) for k in ('have_valid','left_until_done','size_when_done'))
-    if (any(type(v)!=int or not 0<=v<=total for v in (valid,left,size))
-        or t.get('total_size')!=total or t.get('have_unchecked')!=0 or size!=total
-        or valid+left!=size or valid==0):return False
+    unchecked=t.get('have_unchecked')
+    if (any(type(v)!=int or not 0<=v<=total for v in (valid,left,size,unchecked))
+        or t.get('total_size')!=total or not 0<size<=total or left>size
+        or valid+unchecked>total or size-left>valid+unchecked
+        or (size==total and valid+unchecked+left!=total)):return False
     return True
 
 def _queue_seeds(items):
@@ -1829,7 +1926,8 @@ def _queue_seeds(items):
         r=load_record(h)
         wanted=_armed(h,r)
         if wanted and t['status']==0:
-            if r.get('seed_only') and h not in _clean_incoming:
+            if r.get('seed_only'):
+                _clean_incoming.pop(h,None)
                 baseline=_seed_baseline(h)
                 if baseline:_clean_incoming[h]=baseline
             plans.append((h not in _clean_incoming,r['total'],h,t['id']))
@@ -1855,21 +1953,27 @@ def _seed_tick():
         requested=job['check']
         rid=r.get('root_id','torrents')
         if requested is None:
+            if t['status'] in (1,2):
+                if not job.get('native_wait'):
+                    service.record_guard('verify_transmission_startup',t['status'])
+                    job['native_wait']=time.monotonic()+_check_window(r)
+                if time.monotonic()>job['native_wait']:raise PermissionError('Verificação expirada')
+                return
             if t['status']!=0:raise PermissionError('Torrent ocupado')
             if any(x['status'] in (1,2) for x in inventory()):return
             with authorized(t,check_capacity=False) as child:
                 if rid!='torrents':_active_external[h]=mount_token(rid,child)
-                had_receipt=bool(job.get('receipt'))
                 if _try_clean_start(t,r,child,job):
                     _seed_jobs.pop(h,None)
                     service.record_guard('restart_clean_resumed')
                     return
-                if not had_receipt and _native_download_ready(t,r):
-                    if t['left_until_done']==0:_prepared_sizes(child,r['files'])
+                if _native_download_ready(t,r):
+                    if t['left_until_done']==0 and t['size_when_done']==r['total']:_prepared_sizes(child,r['files'])
                     _seed_jobs.pop(h,None)
                     action(h,'resume')
                     service.record_guard('restart_native_resume')
                     return
+                service.record_guard('verify_homehub_restart_'+job.get('reason','unknown'))
                 if r.get('reuse_pending'):
                     _request_reuse_check(t,child)
                     job['check']=_reuse_checks[h]

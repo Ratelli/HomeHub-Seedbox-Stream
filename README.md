@@ -4,8 +4,8 @@
 
 Use um Android como servidor doméstico. Gerencie torrents e arquivos pelo navegador e reproduza sua biblioteca em uma TV ou outro cliente DLNA da mesma rede. O APK já inclui Transmission e MiniDLNA. Dispensa Termux.
 
-**Versão 1.0 · build 102**  
-[Baixar APK universal](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/download/v1.0.0/HomeHub-1.0-universal.apk) · [SHA-256](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/download/v1.0.0/SHA256SUMS.txt) · [Notas](NOTAS-1.0.md) · [Histórico](CHANGELOG.md)
+**Versão 1.0.1 · build 105**  
+[Baixar APK universal](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/download/v1.0.1/HomeHub-1.0.1-universal.apk) · [SHA-256](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/download/v1.0.1/SHA256SUMS.txt) · [Notas](NOTAS-1.0.1.md) · [Histórico](CHANGELOG.md)
 
 | Processo Android | Mínimo | Uso observado |
 |---|---|---|
@@ -33,3 +33,32 @@ O sistema e as permissões do fabricante afetam o funcionamento em segundo plano
 [Compilar](docs/compilacao-android.md) · [Componentes nativos](docs/compilacao-nativa.md) · [Segurança](SECURITY.md) · [Contribuir](CONTRIBUTING.md) · [Relatar problema](https://github.com/Ratelli/HomeHub-Seedbox-Stream/issues)
 
 Código próprio sob [licença MIT](LICENSE). Consulte os [avisos de terceiros](THIRD_PARTY_NOTICES.md).
+
+## Novidades da versão 1.0.1
+
+- Corrige a reserva de espaço interno ao adicionar torrents. Os dados já verificados deixam de contar como espaço pendente. A margem de 256 MiB permanece.
+- Após a primeira verificação integral de uma importação para seed, o HomeHub deixa o Transmission decidir quando verificar novamente. Divergências continuam bloqueando o seed.
+- Evita repetir a preparação no HD externo para downloads completos elegíveis, com todos os arquivos selecionados e conferidos no mesmo volume. Downloads incompletos e dados incertos mantêm as proteções.
+
+<details>
+<summary>Imagens do aplicativo</summary>
+
+![Aplicativo Android](docs/images/app-android.png)
+
+![Dashboard](docs/images/dashboard.png)
+
+![Torrents](docs/images/torrents.png)
+
+![Arquivos](docs/images/arquivos.png)
+
+![Serviços](docs/images/servicos.png)
+
+![TV LG 1](docs/images/tv-lg-1.png)
+
+![TV LG 2](docs/images/tv-lg-2.png)
+
+![VLC 1](docs/images/vlc-1.png)
+
+![VLC 2](docs/images/vlc-2.png)
+
+</details>

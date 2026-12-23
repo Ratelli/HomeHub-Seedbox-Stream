@@ -1,5 +1,11 @@
 # Histórico de versões
 
+## [1.0.1](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/tag/v1.0.1) — build 105
+
+- Corrige a reserva de espaço interno ao adicionar torrents. Os dados já verificados deixam de contar como espaço pendente. A margem de 256 MiB permanece.
+- Após a primeira verificação integral de uma importação para seed, o HomeHub deixa o Transmission decidir quando verificar novamente. Divergências continuam bloqueando o seed.
+- Evita repetir a preparação no HD externo para downloads completos elegíveis, com todos os arquivos selecionados e conferidos no mesmo volume. Downloads incompletos e dados incertos mantêm as proteções.
+
 ## [1.0](https://github.com/Ratelli/HomeHub-Seedbox-Stream/releases/tag/v1.0.0) — build 102
 
 - Importe até 200 GiB e 5.000 arquivos por envio, respeitando o espaço livre e os limites do volume. A barra mostra velocidade e tempo restante.

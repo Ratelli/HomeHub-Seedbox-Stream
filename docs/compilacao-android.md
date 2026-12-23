@@ -1,4 +1,4 @@
-# Compilar e testar a versão 1.0
+# Compilar e testar a versão 1.0.1
 
 Use Android SDK 36, JDK compatível com AGP 9.5.3, Python 3.11 e o Gradle Wrapper incluído. A distribuição usou Build Tools 36.1.0. Configure o SDK localmente. Não versione local.properties nem material de assinatura.
 
@@ -18,6 +18,7 @@ Em Linux, na raiz, com Python 3.11+ e Node.js 18+, execute
 
 ```sh
 python3 -B tests/qa.py android/app/src/main/python/homehub_web
+python3 -B tests/qa_101.py android/app/src/main/python/homehub_web
 node tests/interface.js
 ```
 

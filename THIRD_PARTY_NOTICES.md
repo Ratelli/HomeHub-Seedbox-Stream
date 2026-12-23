@@ -41,3 +41,7 @@ Os 13 pacotes Python incluem 14 ocorrências de avisos não vazios, incluindo re
 O projeto inclui [a modificação final das consultas do MiniDLNA](tests/dlna.py) e as [notas de compilação](docs/compilacao-nativa.md). Os componentes externos mantêm suas próprias licenças. Os avisos não substituem os fontes e os materiais de compilação e revinculação.
 
 O anexo HomeHub-1.0-fontes-nativos.tar.gz reúne os fontes nativos, os materiais de revinculação do MiniDLNA nas duas arquiteturas e as alterações das consultas DLNA. A versão ARM32 inclui GNU libiconv 1.19.1. Consulte os avisos e as receitas no anexo.
+
+## Distribuição 1.0.1
+
+O Transmission 4.1.5 e os demais binários nativos permanecem iguais aos da 1.0. Os anexos de avisos e fontes nativos são cópias integrais dos pacotes da 1.0 com nomes atualizados. As referências internas à versão anterior foram preservadas.
